@@ -203,7 +203,7 @@ const ENTRIES = [
     categoryId: "cat-contact",
     title: "Social media",
     content:
-      "Follow Ride Bangla: Facebook https://facebook.com/ridebangla — Instagram https://www.instagram.com/ride.bangla_ — YouTube https://www.youtube.com/@ridebangla-0 (Shorts & videos also on the website Updates page) — TikTok https://www.tiktok.com/@ridebangla0. Share these when a visitor asks, or to suggest following for launch updates.",
+      "Follow Ride Bangla: Facebook https://facebook.com/ridebangla — Instagram https://www.instagram.com/ride.bangla_ — YouTube https://www.youtube.com/@ridebangla-0 (Shorts & videos also on the website Updates page) — TikTok https://www.tiktok.com/@ridebangla. Share these when a visitor asks, or to suggest following for launch updates.",
     priority: 6,
   },
 ];

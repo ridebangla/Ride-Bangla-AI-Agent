@@ -1,34 +1,8 @@
+# Signed-in areas (dashboard, inbox, billing, onboarding, login ...) carry a noindex robots
+# meta tag via their layouts. They are NOT blocked here: a crawler can only honour noindex if
+# it is allowed to fetch the page (blocking caused "Indexed, though blocked by robots.txt").
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /login
-Disallow: /setup
-Disallow: /billing
-Disallow: /onboarding
-Disallow: /dashboard
-Disallow: /activity
-Disallow: /admin
-Disallow: /analytics
-Disallow: /api-docs
-Disallow: /automation
-Disallow: /business-hours
-Disallow: /canned-responses
-Disallow: /catalog
-Disallow: /channels
-Disallow: /conversations
-Disallow: /customers
-Disallow: /inbox
-Disallow: /knowledge
-Disallow: /landing
-Disallow: /leads
-Disallow: /orders
-Disallow: /profile
-Disallow: /settings
-Disallow: /setup-application
-Disallow: /sla
-Disallow: /social
-Disallow: /team
-Disallow: /tickets
-Disallow: /webhooks
 
 Sitemap: https://ai.ridebangla.bd/sitemap.xml

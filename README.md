@@ -220,7 +220,7 @@ Ride Bangla AI Agent is one part of the Ride Bangla ecosystem — every service 
   <a href="https://x.com/ridebangla"><img alt="Ride Bangla on X" src="https://cdn.simpleicons.org/x/000000" width="28" height="28" /></a>&nbsp;
   <a href="https://instagram.com/ride.bangla_"><img alt="Ride Bangla on Instagram" src="https://cdn.simpleicons.org/instagram/E4405F" width="28" height="28" /></a>&nbsp;
   <a href="https://www.threads.net/@ride.bangla_"><img alt="Ride Bangla on Threads" src="https://cdn.simpleicons.org/threads/000000" width="28" height="28" /></a>&nbsp;
-  <a href="https://www.tiktok.com/@ridebangla0"><img alt="Ride Bangla on TikTok" src="https://cdn.simpleicons.org/tiktok/000000" width="28" height="28" /></a>&nbsp;
+  <a href="https://www.tiktok.com/@ridebangla"><img alt="Ride Bangla on TikTok" src="https://cdn.simpleicons.org/tiktok/000000" width="28" height="28" /></a>&nbsp;
   <a href="https://www.youtube.com/@ridebangla-0"><img alt="Ride Bangla on YouTube" src="https://cdn.simpleicons.org/youtube/FF0000" width="28" height="28" /></a>
 </p>
 

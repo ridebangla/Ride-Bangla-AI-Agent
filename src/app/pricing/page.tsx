@@ -23,9 +23,10 @@ export const metadata = {
     type: "website",
     images: [
       {
-        url: SITE_URL + "/agent-avatar.png",
-        width: 1024,
-        height: 1024,
+        url: SITE_URL + "/og/pricing.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
         alt: "Ride Bangla AI Agent",
       },
     ],
@@ -35,7 +36,7 @@ export const metadata = {
     title: "Pricing — Ride Bangla AI Agent",
     description:
       "Starter $19, Growth $49, Pro $99 — every plan includes the complete platform. First month free.",
-    images: [SITE_URL + "/agent-avatar.png"],
+    images: [SITE_URL + "/og/pricing.jpg"],
   },
 };
 

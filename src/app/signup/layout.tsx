@@ -17,9 +17,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: SITE_URL + "/agent-avatar.png",
-        width: 1024,
-        height: 1024,
+        url: SITE_URL + "/og/signup.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
         alt: "Ride Bangla AI Agent",
       },
     ],
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Sign up free — Ride Bangla AI Agent",
     description: `Start your ${TRIAL_DAYS}-day free trial. No credit card required.`,
-    images: [SITE_URL + "/agent-avatar.png"],
+    images: [SITE_URL + "/og/signup.jpg"],
   },
 };
 

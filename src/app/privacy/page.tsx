@@ -16,9 +16,10 @@ export const metadata = {
     type: "website",
     images: [
       {
-        url: "https://ai.ridebangla.bd/agent-avatar.png",
-        width: 1024,
-        height: 1024,
+        url: "https://ai.ridebangla.bd/og/privacy.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
         alt: "Ride Bangla AI Agent",
       },
     ],
@@ -28,7 +29,7 @@ export const metadata = {
     title: "Privacy Policy — Ride Bangla AI Agent",
     description:
       "How Ride Bangla AI Agent collects, uses, and protects your data.",
-    images: ["https://ai.ridebangla.bd/agent-avatar.png"],
+    images: ["https://ai.ridebangla.bd/og/privacy.jpg"],
   },
 };
 

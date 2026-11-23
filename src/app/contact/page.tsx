@@ -21,9 +21,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: SITE_URL + "/agent-avatar.png",
-        width: 1024,
-        height: 1024,
+        url: SITE_URL + "/og/contact.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
         alt: "Ride Bangla AI Agent",
       },
     ],
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
     title: "Contact Us — Ride Bangla AI Agent",
     description:
       "Questions, payment issues or feedback? Contact the Ride Bangla AI Agent support team.",
-    images: [SITE_URL + "/agent-avatar.png"],
+    images: [SITE_URL + "/og/contact.jpg"],
   },
 };
 

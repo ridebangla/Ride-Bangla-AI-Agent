@@ -43,7 +43,8 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: SITE_URL + "/og-image.png",
+        url: SITE_URL + "/og/home.jpg",
+        type: "image/jpeg",
         width: 1200,
         height: 630,
         alt: "Ride Bangla AI Agent",
@@ -55,7 +56,7 @@ export const metadata: Metadata = {
     title: "Ride Bangla AI Agent — AI Customer Support & Social Automation SaaS",
     description:
       "AI customer service agent for businesses: instant 24/7 chat support, WhatsApp / Facebook / Instagram / Telegram automation, and a no-code admin dashboard.",
-    images: [SITE_URL + "/og-image.png"],
+    images: [SITE_URL + "/og/home.jpg"],
   },
   manifest: "/manifest.webmanifest",
     icons: {
@@ -90,6 +91,10 @@ const ORGANIZATION_JSON_LD = {
   sameAs: [
     "https://facebook.com/ridebangla",
     "https://www.youtube.com/@ridebangla-0",
+    "https://www.instagram.com/ride.bangla_",
+    "https://www.tiktok.com/@ridebangla",
+    "https://x.com/ridebangla",
+    "https://www.threads.net/@ride.bangla_",
   ],
 };
 

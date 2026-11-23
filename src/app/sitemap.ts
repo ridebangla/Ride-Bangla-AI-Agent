@@ -6,7 +6,8 @@ const SITE_URL = "https://ai.ridebangla.bd";
 // their slugs are tenant data resolved at request time (fail-closed), not a
 // static route set. They are discoverable via each tenant's own site.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
+  // Fixed date of the last content change (a per-request "now" tells crawlers nothing).
+  const lastModified = new Date("2026-11-23");
   const routes: Array<{
     path: string;
     changeFrequency: "weekly" | "monthly";
@@ -23,7 +24,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
   return routes.map((r) => ({
     url: SITE_URL + r.path,
-    lastModified: now,
+    lastModified,
     changeFrequency: r.changeFrequency,
     priority: r.priority,
   }));
