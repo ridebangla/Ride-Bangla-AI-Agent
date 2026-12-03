@@ -134,6 +134,13 @@ const bn: Record<string, string> = {
   "reviews.your_rating": "আপনার রেটিং",
   "reviews.your_review": "আপনার রিভিউ",
   "reviews.post_button": "রিভিউ পোস্ট করুন",
+  "reviews.google_signin": "Google দিয়ে সাইন ইন করুন",
+  "reviews.signed_in_as": "{account} দিয়ে সাইন ইন করা আছে",
+  "reviews.sign_out": "সাইন আউট",
+  "reviews.save_button": "পরিবর্তন সেভ করুন",
+  "reviews.cancel_button": "বাতিল",
+  "reviews.signin_failed": "Google সাইন ইন হয়নি — আবার চেষ্টা করুন",
+  "reviews.signout_failed": "সাইন আউট হয়নি — আবার চেষ্টা করুন",
   "reviews.signin_prompt": "রিভিউ লিখতে সাইন ইন করুন।",
 
   // Signup

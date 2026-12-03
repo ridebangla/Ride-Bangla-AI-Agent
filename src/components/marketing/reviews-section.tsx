@@ -9,7 +9,14 @@
  * with their ID token. UI copy via i18n (English default; bn in locales/bn.ts).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from "firebase/auth";
 import { Star } from "lucide-react";
 import { getFirebaseAuth } from "@/lib/firebase-client";
 import { t, tf, DEFAULT_LOCALE } from "@/lib/i18n";
@@ -83,6 +90,7 @@ export default function ReviewsSection({ siteKey }: { siteKey: string | null }) 
   // whether the form is currently editing it (vs posting a new review).
   const [ownReview, setOwnReview] = useState<{ rating: number; text: string; name: string } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
   // One-row sliding carousel (same behaviour as the main website):
   // cards in a single horizontal line, advancing one card at a time.
@@ -145,6 +153,13 @@ export default function ReviewsSection({ siteKey }: { siteKey: string | null }) 
     try {
       unsub = onAuthStateChanged(getFirebaseAuth(), (u) => {
         setUser(u);
+        if (!u) {
+          setName("");
+          setText("");
+          setRating(5);
+          setOwnReview(null);
+          setEditing(false);
+        }
         if (u) {
           setName(
             (prev) =>
@@ -198,6 +213,54 @@ export default function ReviewsSection({ siteKey }: { siteKey: string | null }) 
     };
   }, [user, siteKey]);
 
+  async function signInWithGoogle() {
+    setFormError("");
+    setFormOk("");
+    setSigningIn(true);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      const auth = getFirebaseAuth();
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        if (code === "auth/popup-blocked") {
+          await signInWithRedirect(auth, provider);
+        } else if (
+          code !== "auth/popup-closed-by-user" &&
+          code !== "auth/cancelled-popup-request"
+        ) {
+          throw err;
+        }
+      }
+    } catch {
+      setFormError(t("reviews.signin_failed"));
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function signOutReviewer() {
+    setFormError("");
+    setFormOk("");
+    try {
+      await signOut(getFirebaseAuth());
+    } catch {
+      setFormError(t("reviews.signout_failed"));
+    }
+  }
+
+  function startEditing() {
+    if (!ownReview) return;
+    setName(ownReview.name);
+    setRating(ownReview.rating);
+    setText(ownReview.text);
+    setEditing(true);
+    setFormError("");
+    setFormOk("");
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!user || !siteKey) return;
@@ -240,6 +303,8 @@ export default function ReviewsSection({ siteKey }: { siteKey: string | null }) 
         setEditing(false);
         setOwnReview({ rating, text: text.trim(), name: name.trim() });
       } else {
+        // Show the Edit control right away, without a page reload.
+        setOwnReview({ rating, text: text.trim(), name: name.trim() });
         setText("");
       }
       setFormOk(
@@ -398,101 +463,146 @@ export default function ReviewsSection({ siteKey }: { siteKey: string | null }) 
         {/* Write a review — signed-in customers only */}
         {user ? (
           <>
-            {ownReview && !editing && (
-              <div className="mt-12 max-w-2xl mx-auto text-center">
+            <p className="mt-12 text-center text-sm text-slate-700">
+              {tf("reviews.signed_in_as", DEFAULT_LOCALE, {
+                account: user.email || user.displayName || "",
+              })}{" "}
+              <button
+                type="button"
+                onClick={signOutReviewer}
+                className="font-medium text-[#2D5A7B] hover:underline"
+              >
+                {t("reviews.sign_out")}
+              </button>
+            </p>
+            {ownReview && !editing ? (
+              <div className="mt-4 max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl p-7 text-center">
+                <h3 className="font-semibold text-lg">{t("reviews.your_review")}</h3>
+                <div className="mt-2">
+                  <Stars value={ownReview.rating} size={18} />
+                </div>
+                <p className="mt-3 text-sm text-slate-600 whitespace-pre-line">
+                  {ownReview.text}
+                </p>
+                {formOk && (
+                  <p className="mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                    {formOk}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setName(ownReview.name);
-                    setRating(ownReview.rating);
-                    setText(ownReview.text);
-                    setEditing(true);
-                    setFormError("");
-                    setFormOk("");
-                  }}
-                  className="rounded-full border border-[#4A7C9B] px-5 py-2 text-sm font-medium text-[#2D5A7B] hover:bg-[#4A7C9B] hover:text-white transition-colors"
+                  onClick={startEditing}
+                  className="mt-5 rounded-full border border-[#4A7C9B] px-5 py-2 text-sm font-medium text-[#2D5A7B] hover:bg-[#4A7C9B] hover:text-white transition-colors"
                 >
                   {t("reviews.edit_review")}
                 </button>
               </div>
-            )}
-          <form
-            onSubmit={submit}
-            className="mt-12 max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl p-7"
-          >
-            <h3 className="font-semibold text-lg">
-              {t("reviews.write_heading")}
-            </h3>
-            <label className="block text-sm font-medium text-slate-700 mt-5">
-              {t("reviews.your_name")}
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={80}
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A7C9B]"
-              />
-            </label>
-            <div className="mt-4">
-              <span className="block text-sm font-medium text-slate-700">
-                {t("reviews.your_rating")}
-              </span>
-              <div className="flex gap-1 mt-2">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setRating(i)}
-                    aria-label={`${i} star${i > 1 ? "s" : ""}`}
-                    className="p-1"
-                  >
-                    <Star
-                      className={`h-7 w-7 ${
-                        rating >= i
-                          ? "fill-amber-400 text-amber-400"
-                          : "fill-slate-200 text-slate-200"
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label className="block text-sm font-medium text-slate-700 mt-4">
-              {t("reviews.your_review")}
-              <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={4}
-                maxLength={1000}
-                placeholder="The AI replies to our customers instantly, even at 3am…"
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A7C9B]"
-              />
-            </label>
-            {formError && (
-              <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                {formError}
-              </p>
-            )}
-            {formOk && (
-              <p className="mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
-                {formOk}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={posting}
-              className="mt-5 w-full rounded-lg bg-[#4A7C9B] text-white font-medium py-3 text-sm hover:bg-[#2D5A7B] transition-colors disabled:opacity-60"
+            ) : (
+            <form
+              onSubmit={submit}
+              className="mt-4 max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl p-7"
             >
-              {posting ? "Posting…" : t("reviews.post_button")}
-            </button>
-          </form>
+              <h3 className="font-semibold text-lg">
+                {editing ? t("reviews.edit_review") : t("reviews.write_heading")}
+              </h3>
+              <label className="block text-sm font-medium text-slate-700 mt-5">
+                {t("reviews.your_name")}
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={80}
+                  className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A7C9B]"
+                />
+              </label>
+              <div className="mt-4">
+                <span className="block text-sm font-medium text-slate-700">
+                  {t("reviews.your_rating")}
+                </span>
+                <div className="flex gap-1 mt-2">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setRating(i)}
+                      aria-label={`${i} star${i > 1 ? "s" : ""}`}
+                      className="p-1"
+                    >
+                      <Star
+                        className={`h-7 w-7 ${
+                          rating >= i
+                            ? "fill-amber-400 text-amber-400"
+                            : "fill-slate-200 text-slate-200"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="block text-sm font-medium text-slate-700 mt-4">
+                {t("reviews.your_review")}
+                <textarea
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  rows={4}
+                  maxLength={1000}
+                  placeholder="The AI replies to our customers instantly, even at 3am…"
+                  className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A7C9B]"
+                />
+              </label>
+              {formError && (
+                <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                  {formError}
+                </p>
+              )}
+              {formOk && (
+                <p className="mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                  {formOk}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={posting}
+                className="mt-5 w-full rounded-lg bg-[#4A7C9B] text-white font-medium py-3 text-sm hover:bg-[#2D5A7B] transition-colors disabled:opacity-60"
+              >
+                {posting
+                  ? "Posting…"
+                  : editing
+                    ? t("reviews.save_button")
+                    : t("reviews.post_button")}
+              </button>
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setFormError("");
+                  }}
+                  className="mt-2 w-full py-2 text-sm font-medium text-slate-600 hover:underline"
+                >
+                  {t("reviews.cancel_button")}
+                </button>
+              )}
+            </form>
+            )}
           </>
         ) : (
-          <p className="text-center text-sm text-slate-700 mt-12">
-            {t("reviews.signin_prompt")}{" "}
-            <a href="/login" className="text-[#4A7C9B] font-medium hover:underline">
-              Log in
-            </a>
-          </p>
+          <div className="mt-12 text-center">
+            <p className="text-sm text-slate-700">{t("reviews.signin_prompt")}</p>
+            <button
+              type="button"
+              onClick={signInWithGoogle}
+              disabled={signingIn}
+              className="mt-3 rounded-lg bg-[#4A7C9B] px-6 py-3 text-sm font-medium text-white hover:bg-[#2D5A7B] transition-colors disabled:opacity-60"
+            >
+              {t("reviews.google_signin")}
+            </button>
+            <p className="mt-3 text-sm">
+              <a href="/login" className="text-[#4A7C9B] font-medium hover:underline">
+                Log in
+              </a>
+            </p>
+            {formError && <p className="mt-3 text-sm text-red-600">{formError}</p>}
+          </div>
         )}
       </div>
     </section>

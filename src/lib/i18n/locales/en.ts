@@ -248,6 +248,13 @@ const en: Record<string, string> = {
   "reviews.your_rating": "Your rating",
   "reviews.your_review": "Your review",
   "reviews.post_button": "Post review",
+  "reviews.google_signin": "Sign in with Google",
+  "reviews.signed_in_as": "Signed in as {account}",
+  "reviews.sign_out": "Sign out",
+  "reviews.save_button": "Save changes",
+  "reviews.cancel_button": "Cancel",
+  "reviews.signin_failed": "Google sign-in failed. Please try again.",
+  "reviews.signout_failed": "Could not sign out. Please try again.",
   "reviews.signin_prompt": "Sign in to write a review.",
 
   // Signup
