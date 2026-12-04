@@ -87,6 +87,8 @@ export interface KnowledgeItem {
   title: string;
   content: string;
   priority: number;
+  /** Company site this entry was learned from / bound to (company-surfaces.ts). */
+  surfaceKey?: string;
 }
 
 import type { MediaInput } from "./media";

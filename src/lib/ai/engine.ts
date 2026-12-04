@@ -25,6 +25,16 @@ import {
   PORTAL_TURN_SCOPE,
 } from "../portal-surface";
 import { portalKnowledgeItems } from "./portal-kb";
+import {
+  COMPANY_CREATOR_LINE,
+  COMPANY_FEES_LINE,
+  COMPANY_SURFACES,
+  buildSurfacePromptBlock,
+  scopeKnowledgeForSurface,
+  surfaceKeyFromMetadata,
+  withholdCompanyContent,
+  type CompanySurfaceKey,
+} from "../company-surfaces";
 import { reportActivity, clearActivity, activityKindForTool } from "./activity";
 import {
   AGENT_BEHAVIOUR_DOCTRINE,
@@ -522,11 +532,12 @@ async function getKnowledgeBase(): Promise<KnowledgeItem[]> {
     orderBy: { priority: "desc" },
   });
 
-  return entries.map((e: { category: { name: string }; title: string; content: string; priority: number }) => ({
+  return entries.map((e: { category: { name: string }; title: string; content: string; priority: number; metadata?: unknown }) => ({
     category: e.category.name,
     title: e.title,
     content: e.content,
     priority: e.priority,
+    surfaceKey: surfaceKeyFromMetadata(e.metadata),
   }));
 }
 
@@ -1304,6 +1315,8 @@ export async function chat(
     business?: { name?: string | null };
     /** Explicit portal-surface flag; never name-derived (identity.ts). */
     portal?: boolean;
+    /** Company-site key (server-resolved, company-surfaces.ts); never client-supplied. */
+    surface?: CompanySurfaceKey;
     /**
      * Token streaming (widget chat path): when onToken is supplied, the
      * completion streams through streamWithFallback and reply text is
@@ -1398,6 +1411,11 @@ export async function chat(
   // turns (isPortal false) execute every line below exactly as
   // before — no portal branch may alter a tenant turn's inputs.
   const isPortal = opts?.portal === true;
+  // Company-site turn (not the AI portal): per-site identity + knowledge.
+  const surfaceDef =
+    !isPortal && opts?.surface
+      ? COMPANY_SURFACES.find((x) => x.key === opts.surface) ?? null
+      : null;
 
   if (!conversation) {
     return { response: "Conversation not found.", products: [], silent: false };
@@ -2000,7 +2018,7 @@ export async function chat(
     portal: isPortal,
   });
   const identityQuestion = classifyIdentityQuestion(effectiveMessage);
-  if (!opts?.media && identityQuestion) {
+  if (!opts?.media && identityQuestion && !surfaceDef) {
     const rawTemplateAnswer = answerIdentityQuestion(
       identityQuestion,
       earlyIdentity,
@@ -2109,7 +2127,7 @@ export async function chat(
   // tool-less completion as a greeting — a short professional
   // self-introduction instead of the full pipeline's brochure wall.
   // Any failure falls through to the normal flow below.
-  if (!opts?.media && isIdentityQuestion(effectiveMessage)) {
+  if (!opts?.media && !surfaceDef && isIdentityQuestion(effectiveMessage)) {
     const identityStream: StreamCallbacks | undefined = opts?.onToken
       ? { onToken: opts.onToken, onRetract: opts.onRetract }
       : undefined;
@@ -2214,6 +2232,17 @@ export async function chat(
       customerHistory = [];
     }
   }
+  // Company-site scoping: this site keeps its own + company-wide
+  // entries; when the business also holds another site's entries, the
+  // company-level description/rules/catalog belong to the main site and
+  // are withheld here.
+  let withholdCompany = false;
+  if (surfaceDef) {
+    const scoped = scopeKnowledgeForSurface(knowledgeBase, surfaceDef);
+    knowledgeBase = scoped.items;
+    withholdCompany = withholdCompanyContent(surfaceDef, scoped.shared);
+    if (withholdCompany) catalogBrief = "";
+  }
   logLatencySpan("prep.knowledge", knowledgeStartedAt, { conversationId });
 
   // ---- Intent understanding: shape the answer for THIS question ----
@@ -2227,7 +2256,7 @@ export async function chat(
     // Portal turns resolve to the portal branch with zero company
     // content counts, so the prompt can never re-derive a tenant
     // identity from the company business's own data.
-    businessDesc: isPortal ? "" : config.businessDesc,
+    businessDesc: isPortal || withholdCompany ? "" : config.businessDesc,
     knowledgeCount: isPortal ? 0 : knowledgeBase.length,
     catalogCount:
       isPortal || !catalogBrief.startsWith("PRODUCT CATALOG (available now)")
@@ -2253,7 +2282,13 @@ export async function chat(
           agentBehavior: PORTAL_TURN_SCOPE.agentBehavior,
           businessRulesSection: PORTAL_TURN_SCOPE.businessRulesSection,
         }
-      : {}),
+      : withholdCompany
+        ? {
+            businessDesc: PORTAL_TURN_SCOPE.businessDesc,
+            agentBehavior: PORTAL_TURN_SCOPE.agentBehavior,
+            businessRulesSection: PORTAL_TURN_SCOPE.businessRulesSection,
+          }
+        : {}),
     knowledgeBase,
     customerName: conversation.customerName,
     channel: conversation.channel,
@@ -2278,8 +2313,10 @@ export async function chat(
         // claims — anything beyond plan names is owner-pending
         // draft content, not shipped prompt content.
         identityLine: isPortal
-          ? `${buildIdentityPromptLine(identity)}\n${PORTAL_PLAN_NAMES_LINE}`
-          : buildIdentityPromptLine(identity),
+          ? `${buildIdentityPromptLine(identity)}\n${PORTAL_PLAN_NAMES_LINE}\n${COMPANY_FEES_LINE}\n${COMPANY_CREATOR_LINE}`
+          : surfaceDef
+            ? `${buildIdentityPromptLine(identity)}\n${buildSurfacePromptBlock(surfaceDef)}`
+            : buildIdentityPromptLine(identity),
       }),
     },
   ];

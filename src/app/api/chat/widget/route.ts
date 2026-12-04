@@ -7,6 +7,11 @@ import { getBusinessBySiteKey, enterBusinessContext } from "@/lib/tenant";
 import { getSubscription } from "@/lib/subscription";
 import { getCompanyIdentity } from "@/lib/company-identity";
 import {
+  resolveCompanySurface,
+  resolveCompanySurfaceTurn,
+  type CompanySurfaceKey,
+} from "@/lib/company-surfaces";
+import {
   PORTAL_ORIGIN_HOST,
   companyAiBusinessIds,
   requestOriginHost,
@@ -331,6 +336,29 @@ export async function POST(request: NextRequest) {
       originHost: portalOriginHost,
     });
 
+    // COMPANY-SITE RESOLUTION (per-site identity, 2026-12-04): same
+    // server-side evidence as the portal (company business + exact
+    // Origin/Referer host), for every other registered Ride Bangla site.
+    // Exact-host match only; a tenant business never resolves.
+    let surfaceKey: CompanySurfaceKey | undefined;
+    if (!isPortal && resolveCompanySurface(portalOriginHost)) {
+      let surfaceAiIds: string[] = [];
+      if (business.isInternalAccount !== true) {
+        try {
+          surfaceAiIds = companyAiBusinessIds(await getCompanyIdentity());
+        } catch {
+          surfaceAiIds = [];
+        }
+      }
+      surfaceKey =
+        resolveCompanySurfaceTurn({
+          isInternalAccount: business.isInternalAccount === true,
+          businessId: business.id,
+          aiBusinessIds: surfaceAiIds,
+          originHost: portalOriginHost,
+        })?.key ?? undefined;
+    }
+
     // Visitor identity is the thread-ownership proof (the thread endpoint
     // requires customerContact === visitorId), so it must never be a
     // publicly known constant: "anonymous" was the shared default, which
@@ -610,6 +638,7 @@ export async function POST(request: NextRequest) {
                 media,
                 business: { name: business.name },
                 portal: isPortal,
+                surface: surfaceKey,
                 onToken: (tokenText) => send("token", { text: tokenText }),
                 onRetract: () => send("retract", {}),
               })
@@ -669,6 +698,7 @@ export async function POST(request: NextRequest) {
         media,
         business: { name: business.name },
         portal: isPortal,
+                surface: surfaceKey,
       })
     );
 

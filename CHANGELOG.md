@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Per-site AI identity for Ride Bangla's own websites (`src/lib/company-surfaces.ts`): on main/studio/tools/it/co and the app webs the agent answers only from that site's own knowledge, never another site's services; it states that Ride Bangla's own sites carry no hosting fee/limit (fees apply to subscribers), and names the CEO (Enamul Seddik, co.ridebangla.bd) as its creator. Resolved server-side from Origin host + company business.
+
+
 ### Fixed
 
 - Auth: `requireAuth` now authorizes cookie sessions against the admin's CURRENT role in the database instead of the role frozen in the JWT, so a demoted member loses permissions immediately rather than when the token expires.
