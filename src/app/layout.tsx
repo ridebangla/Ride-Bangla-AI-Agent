@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { ThemeInit } from "@/components/theme-init";
+import WebReleaseGate from "@/components/WebReleaseGate";
 import "./globals.css";
 
 const inter = Inter({
@@ -112,6 +113,7 @@ export default function RootLayout({
               __html: JSON.stringify(ORGANIZATION_JSON_LD),
             }}
           />
+          <WebReleaseGate target="ai_agent" />
           <Providers>
             <ThemeInit />
             {children}
