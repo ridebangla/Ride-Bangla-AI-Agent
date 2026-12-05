@@ -16,6 +16,7 @@
  *          timing-safe compare. Fail-closed: no secret configured, or a
  *          bad signature => the event is rejected.
  */
+import { claimInboundMessage } from "../inbound-dedupe";
 import crypto from "crypto";
 import { prisma, withBusinessId } from "@/lib/prisma";
 import { createNewConversation } from "@/lib/ai/engine";
@@ -384,6 +385,8 @@ export async function handleMetaWebhook(
       const psid = ev.sender?.id || "";
       const pageOrIgId = ev.recipient?.id || "";
       if (!psid || !pageOrIgId) continue;
+      // Provider retries: answer each customer message exactly once.
+      if (!(await claimInboundMessage(businessId, "meta", ev.message?.mid))) continue;
 
       // Distinguish Instagram DMs from Messenger: the recipient id matches
       // a connected instagram account's accountRef.

@@ -136,7 +136,7 @@ export default function OnboardingWizard() {
   // description, reviewed and approved by the owner before anything goes live.
   const [landingTagline, setLandingTagline] = useState("");
   const [landingTheme, setLandingTheme] = useState<LandingThemeId>("modern-minimal");
-  const [landingPublish, setLandingPublish] = useState(false);
+  const [landingPublish, setLandingPublish] = useState(true);
   const [landingUrl, setLandingUrl] = useState("");
   const [landingReady, setLandingReady] = useState(false);
 

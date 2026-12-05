@@ -16,6 +16,7 @@
  * URL after the GET verify handshake, so the verify token + registered URL
  * is the trust mechanism. (Documented honestly here rather than faked.)
  */
+import { claimInboundMessage } from "../inbound-dedupe";
 import { prisma, withBusinessId } from "@/lib/prisma";
 import { createNewConversation } from "@/lib/ai/engine";
 import { processChannelMessage } from "@/lib/channels/inbound";
@@ -149,6 +150,8 @@ export async function handleWhatsAppCloudWebhook(
         // sticker, location) keeps the old behaviour: skipped.
         const cloudAudio = extractCloudAudioMessage(msg);
         if (!from || (!body && !cloudAudio)) continue;
+        // Provider retries: answer each customer message exactly once.
+        if (!(await claimInboundMessage(businessId, "whatsapp", msg.id))) continue;
 
         const profile = contacts.find((c) => c.wa_id === from);
         const customerName = profile?.profile?.name || "WhatsApp User";

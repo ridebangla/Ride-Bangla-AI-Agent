@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 
 ### Fixed
+- WhatsApp/Messenger/Instagram webhooks answer each customer message exactly once (atomic provider-message-id claim) — provider retries no longer cause duplicate replies or duplicate orders.
+- Onboarding "no website" path: landing-page publish is pre-ticked (owner can untick).
 
 - Auth: `requireAuth` now authorizes cookie sessions against the admin's CURRENT role in the database instead of the role frozen in the JWT, so a demoted member loses permissions immediately rather than when the token expires.
 - Auth: an API key can no longer pass a route that declares no permission. Session-only routes (wallet, onboarding, notifications, 2FA, billing) were reachable by any active key because the scope check was skipped when no permission was passed.
