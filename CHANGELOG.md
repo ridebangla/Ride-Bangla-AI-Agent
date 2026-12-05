@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `submit_team_report` tool (company sites + AI portal only): defects, feedback and reviews from visitors go to a new `team_reports` collection (the Admin Panel's separate Reports section; the Admin Console must read it), never the ticket queue. Tenant turns cannot use it.
 - Per-site AI identity for Ride Bangla's own websites (`src/lib/company-surfaces.ts`): on main/studio/tools/it/co and the app webs the agent answers only from that site's own knowledge, never another site's services; it states that Ride Bangla's own sites carry no hosting fee/limit (fees apply to subscribers), and names the CEO (Enamul Seddik, co.ridebangla.bd) as its creator. Resolved server-side from Origin host + company business.
 
 

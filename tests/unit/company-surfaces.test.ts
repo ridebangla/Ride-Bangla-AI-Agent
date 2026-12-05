@@ -64,3 +64,31 @@ describe("company surfaces", () => {
     expect(p).toContain("co.ridebangla.bd");
   });
 });
+
+import { buildTeamReportDoc } from "@/lib/team-reports";
+
+describe("team reports", () => {
+  it("shapes a report and rejects empty ones", () => {
+    const doc = buildTeamReportDoc({
+      surfaceKey: "tools",
+      siteHost: "tools.ridebangla.bd",
+      siteName: "Ride Bangla Tools",
+      topic: "bug",
+      summary: "PDF merge fails",
+      details: "Merge button does nothing",
+    });
+    expect(doc?.kind).toBe("team_report");
+    expect(doc?.status).toBe("new");
+    expect(doc?.sourceWebsite).toBe("tools.ridebangla.bd");
+    expect(
+      buildTeamReportDoc({ surfaceKey: "tools", siteHost: "h", siteName: "n", summary: "", details: "" })
+    ).toBeNull();
+    expect(
+      buildTeamReportDoc({ surfaceKey: "tools", siteHost: "h", siteName: "n", topic: "weird", summary: "abc" })?.topic
+    ).toBe("problem");
+  });
+
+  it("surface prompt tells the agent to report to the team", () => {
+    expect(buildSurfacePromptBlock(tools)).toContain("submit_team_report");
+  });
+});

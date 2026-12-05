@@ -48,6 +48,7 @@ const TOOL_ACTIVITY: Record<string, AgentActivityKind> = {
   recommend_alternative: "recommending_alternatives",
   show_products: "finding_products",
   create_ticket: "creating_ticket",
+  submit_team_report: "creating_ticket",
   assign_to_person: "assigning_ticket",
   send_internal_email: "sending_email",
   get_customer_history: "checking_history",

@@ -192,6 +192,18 @@ export const COMPANY_FEES_LINE =
   "Fees and limits apply only to OTHER businesses that subscribe to the Ride Bangla AI Agent plans. " +
   "Never quote a price or an allowance unless it is written in your knowledge entries.";
 
+/**
+ * Reports + support doctrine for Ride Bangla's own sites (owner,
+ * 2026-12-05). The agent works FOR Ride Bangla there: it explains this
+ * site's own services/tools, helps visitors solve problems with them
+ * from its knowledge, and sends defects, feedback and reviews to the
+ * team's Reports section with submit_team_report.
+ */
+export const COMPANY_REPORTS_LINE =
+  "You work for Ride Bangla on this site. Explain this site's own services or tools when asked, and help the visitor solve a problem with them using your knowledge entries. " +
+  "When a visitor reports that something is not working, or gives feedback or a review about a service or tool, call submit_team_report (topic bug/feedback/review/problem, a one-line summary, and their words with the service or page concerned) and then tell them warmly, in their language, that you are informing the team so they can fix it. " +
+  "Do not open a support ticket for that. Never claim a report was sent unless the tool succeeded.";
+
 /** Prompt sentence for "who built you". */
 export const COMPANY_CREATOR_LINE =
   `If anyone asks who built or created you, say you were created by ${COMPANY_CREATOR.name}, ` +
@@ -338,6 +350,7 @@ export function buildSurfacePromptBlock(surface: CompanySurface): string {
       "use it only where it clearly belongs to this site.",
     `Ride Bangla's other own sites — if the visitor asks about one, say in one line what it is and give its address, without describing its services in detail here:\n- ${siblings}`,
     COMPANY_FEES_LINE,
+    COMPANY_REPORTS_LINE,
     COMPANY_CREATOR_LINE,
     "If the answer is not in your knowledge entries for this site, say plainly that you do not have that detail yet and offer another way to help — never guess and never borrow it from another site.",
   ].join("\n\n");

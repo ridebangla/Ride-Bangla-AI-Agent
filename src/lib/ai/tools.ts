@@ -9,6 +9,26 @@ export const agentTools: ToolDefinition[] = [
   {
     type: "function",
     function: {
+      name: "submit_team_report",
+      description:
+        "Send a defect / feedback / review report to the Ride Bangla team's Reports section. Use it when a visitor on a Ride Bangla website says something is not working, gives feedback or a review about a service or tool, or reports a problem the team should fix. Not for support tickets and not for ordinary questions. After it succeeds, tell the visitor warmly that you informed the team.",
+      parameters: {
+        type: "object",
+        properties: {
+          topic: { type: "string", enum: ["bug", "feedback", "review", "problem"] },
+          summary: { type: "string", description: "One-line summary of the report" },
+          details: {
+            type: "string",
+            description: "What the visitor said, in their own words, plus which service/tool/page it concerns",
+          },
+        },
+        required: ["topic", "summary", "details"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "create_ticket",
       description:
         "Create a support ticket for an issue that needs human attention. Use this ONLY when the visitor explicitly asked for a support ticket or a human, or accepted your proposal to create one after a very serious problem you could not help with. NEVER create a ticket just because you do not know an answer, and NEVER for an informational question or a defect/feedback report (those go to the team-report path, not a ticket).",
@@ -464,6 +484,8 @@ export async function executeToolCall(
   conversationId?: string
 ): Promise<string> {
   switch (toolName) {
+    case "submit_team_report":
+      return await submitTeamReportTool(args, conversationId);
     case "create_ticket":
       return await createTicket(args, conversationId);
     case "assign_to_person":
@@ -1717,3 +1739,54 @@ async function triggerWebhook(args: Record<string, unknown>): Promise<string> { 
   });
 }
 
+
+
+/**
+ * submit_team_report — the engine injects `__surface` (server-resolved
+ * company-site key, "ai" for the portal); the model never supplies it.
+ * Without it (tenant turn) the tool refuses.
+ */
+async function submitTeamReportTool(
+  args: Record<string, unknown>,
+  conversationId?: string
+): Promise<string> {
+  const surfaceKey = typeof args.__surface === "string" ? args.__surface : "";
+  const { COMPANY_SURFACES } = await import("../company-surfaces");
+  const surface = COMPANY_SURFACES.find((x) => x.key === surfaceKey);
+  if (!surface) {
+    return JSON.stringify({ success: false, error: "Reports are not available on this surface." });
+  }
+  const { submitTeamReport } = await import("../team-reports");
+  let visitorName: string | null = null;
+  let visitorContact: string | null = null;
+  let businessId: string | null = null;
+  if (conversationId) {
+    try {
+      const conv = (await prisma.conversation.findUnique({
+        where: { id: conversationId },
+      })) as { customerName?: string; customerContact?: string; businessId?: string } | null;
+      visitorName = conv?.customerName ?? null;
+      visitorContact = conv?.customerContact ?? null;
+      businessId = conv?.businessId ?? null;
+    } catch {
+      /* advisory only */
+    }
+  }
+  const res = await submitTeamReport({
+    surfaceKey: surface.key,
+    siteHost: surface.hosts[0],
+    siteName: surface.name,
+    topic: args.topic,
+    summary: args.summary,
+    details: args.details,
+    businessId,
+    conversationId: conversationId ?? null,
+    visitorName,
+    visitorContact,
+  });
+  return JSON.stringify(
+    res.ok
+      ? { success: true, message: "The team has been informed." }
+      : { success: false, error: "Could not record the report just now." }
+  );
+}

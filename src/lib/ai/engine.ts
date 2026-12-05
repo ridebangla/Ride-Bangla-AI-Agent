@@ -28,6 +28,7 @@ import { portalKnowledgeItems } from "./portal-kb";
 import {
   COMPANY_CREATOR_LINE,
   COMPANY_FEES_LINE,
+  COMPANY_REPORTS_LINE,
   COMPANY_SURFACES,
   buildSurfacePromptBlock,
   scopeKnowledgeForSurface,
@@ -2313,7 +2314,7 @@ export async function chat(
         // claims — anything beyond plan names is owner-pending
         // draft content, not shipped prompt content.
         identityLine: isPortal
-          ? `${buildIdentityPromptLine(identity)}\n${PORTAL_PLAN_NAMES_LINE}\n${COMPANY_FEES_LINE}\n${COMPANY_CREATOR_LINE}`
+          ? `${buildIdentityPromptLine(identity)}\n${PORTAL_PLAN_NAMES_LINE}\n${COMPANY_FEES_LINE}\n${COMPANY_REPORTS_LINE}\n${COMPANY_CREATOR_LINE}`
           : surfaceDef
             ? `${buildIdentityPromptLine(identity)}\n${buildSurfacePromptBlock(surfaceDef)}`
             : buildIdentityPromptLine(identity),
@@ -2367,7 +2368,7 @@ export async function chat(
   const stream: StreamCallbacks | undefined = opts?.onToken
     ? { onToken: opts.onToken, onRetract: opts.onRetract }
     : undefined;
-  const aiResult = await callAI({ ...config, language: replyLanguage }, messages, conversationId, keys, 0, [], { taken: false, ref: "" }, stream, false, isPortal);
+  const aiResult = await callAI({ ...config, language: replyLanguage }, messages, conversationId, keys, 0, [], { taken: false, ref: "" }, stream, false, isPortal, isPortal ? "ai" : surfaceDef?.key);
 
   // ---- Self-problem handling (ID-07, owner rule 2026-10-25 ~00:54 §6).
   // callAI swallows provider failures into two canned strings. Under
@@ -2870,7 +2871,10 @@ async function callAI(
   // order, booking and lead tools all operate on the company
   // business's data and would re-open the Main-content leak through
   // tool results on a portal turn. Tenant turns are unaffected.
-  portal = false
+  portal = false,
+  // Company-site key ("ai" on the portal) — the only turns that may use
+  // submit_team_report; injected server-side, never model-supplied.
+  reportSurface?: string
 ): Promise<{ response: string; products: ProductCard[]; orderTaken: boolean; orderRef: string }> {
   if (depth > 5) {
     return {
@@ -2917,10 +2921,14 @@ async function callAI(
       messages: messages as ProviderChatMessage[],
       model: config.model,
       tools: portal
-        ? agentTools.filter((t) =>
-            PORTAL_TOOL_NAMES.includes(t.function.name)
+        ? agentTools.filter(
+            (t) =>
+              PORTAL_TOOL_NAMES.includes(t.function.name) ||
+              t.function.name === "submit_team_report"
           )
-        : agentTools,
+        : reportSurface
+          ? agentTools
+          : agentTools.filter((t) => t.function.name !== "submit_team_report"),
       // F1: chat replies are short (production replies observed at
       // ≤ ~600 chars); the settings default of 2048 reserved tokens
       // the chat never spends but the provider's per-minute budget
@@ -3025,7 +3033,15 @@ async function callAI(
         // tool that was not offered, it must never run against the
         // company business on a portal turn. Tenant turns execute
         // exactly as before.
-        if (portal && !PORTAL_TOOL_NAMES.includes(toolCall.function.name)) {
+        if (toolCall.function.name === "submit_team_report") {
+          // Server-injected surface; a tenant turn has none and refuses.
+          (args as Record<string, unknown>).__surface = reportSurface ?? "";
+        }
+        if (
+          portal &&
+          !PORTAL_TOOL_NAMES.includes(toolCall.function.name) &&
+          toolCall.function.name !== "submit_team_report"
+        ) {
           result = JSON.stringify({
             success: false,
             error:
@@ -3077,7 +3093,7 @@ async function callAI(
     }
 
     // Continue the conversation with tool results
-    return callAI(config, messages, conversationId, keys, depth + 1, collectedProducts, orderSignal, stream, salvageUsed, portal);
+    return callAI(config, messages, conversationId, keys, depth + 1, collectedProducts, orderSignal, stream, salvageUsed, portal, reportSurface);
   }
 
   return {
