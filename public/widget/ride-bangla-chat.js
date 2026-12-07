@@ -2368,6 +2368,54 @@
     });
   }
 
+  // ---- Closed-panel reply watch (support) ----
+  // The thread sync above only runs while the panel is open, so a human
+  // reply sent later (e.g. 30 minutes after the visitor closed the box)
+  // was never seen unless the visitor reopened the widget. While a
+  // conversation exists and the panel is closed this checks the same thread
+  // on a slow cadence (30 s visible / 2 min hidden). When a NEW non-customer
+  // message lands it opens the panel (so the reply is in front of the
+  // visitor) and raises a browser notification if the tab is hidden and
+  // permission was granted. History restored on the first sync never
+  // triggers it.
+  var closedWatchTimer = null;
+  function lastBotMessageText() {
+    try {
+      var nodes = document.querySelectorAll("#rbai-widget-messages .rbai-msg.bot");
+      var node = nodes[nodes.length - 1];
+      return node ? (node.textContent || "").slice(0, 160) : "";
+    } catch (e) { return ""; }
+  }
+  function onClosedPanelReply() {
+    var text = lastBotMessageText();
+    try {
+      if (window.Notification && Notification.permission === "granted" && document.hidden) {
+        var n = new Notification("Ride Bangla Support replied", { body: text });
+        n.onclick = function () { try { window.focus(); } catch (e) {} };
+      }
+    } catch (e) {}
+    if (!isOpen && !inlineActive) toggleWidget();
+  }
+  function closedWatchTick() {
+    closedWatchTimer = null;
+    var delay = document.hidden ? 120000 : 30000;
+    if (isOpen || inlineActive || !conversationId || !config.siteKey) {
+      closedWatchTimer = setTimeout(closedWatchTick, delay);
+      return;
+    }
+    var baseline = threadSyncedOnce;
+    var before = threadRenderedCount;
+    syncThread().then(function () {
+      if (baseline && threadRenderedCount > before && !isOpen) onClosedPanelReply();
+      closedWatchTimer = setTimeout(closedWatchTick, delay);
+    }, function () {
+      closedWatchTimer = setTimeout(closedWatchTick, delay);
+    });
+  }
+  if (typeof document !== "undefined" && !closedWatchTimer) {
+    closedWatchTimer = setTimeout(closedWatchTick, 15000);
+  }
+
   // ---- Shared API plumbing ----
   function postApi(path, payload, typing) {
     startActivityPolling();
