@@ -65,6 +65,10 @@ export async function GET(request: NextRequest) {
           subject: String(d.get("subject") || "Support ticket"),
           status: String(d.get("status") || "open"),
           updatedAt: d.get("updatedAt")?.toMillis?.() ?? d.get("createdAt")?.toMillis?.() ?? 0,
+          // Mirrored onto the ticket by the Admin Console reply trigger; the
+          // site-wide watcher uses it to announce a new reply.
+          lastStaffReply: String(d.get("lastStaffReply") || "").slice(0, 200),
+          lastStaffReplyAt: d.get("lastStaffReplyAt")?.toMillis?.() ?? 0,
         }))
         .sort((a, b) => b.updatedAt - a.updatedAt);
       return NextResponse.json({ ok: true, tickets });

@@ -114,6 +114,7 @@ export default function RootLayout({
             }}
           />
           <WebReleaseGate target="ai_agent" />
+          <script src="/support-watch.js" data-mode="account" data-api="/api/contact/thread" data-chat="/contact/thread" defer />
           <Providers>
             <ThemeInit />
             {children}
