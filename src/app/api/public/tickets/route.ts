@@ -54,6 +54,7 @@ import { getBusinessBySiteKey } from "@/lib/tenant";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { ticketReference } from "@/lib/ai/behaviour";
 import { logger } from "@/lib/logger";
+import { COMPANY_SLUG, mirrorTicketToSupportQueue } from "@/lib/support-mirror";
 
 export const dynamic = "force-dynamic";
 
@@ -382,6 +383,21 @@ export async function POST(request: NextRequest) {
         // The ticket itself is already created — never fail it here.
         logger.warn("[public-tickets] reference store failed:", {
           error: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      // Unified queue: Ride Bangla's own Help Center tickets also reach the
+      // Admin Console (Firestore support_tickets). Best-effort.
+      if ((business as { slug?: string }).slug === COMPANY_SLUG) {
+        await mirrorTicketToSupportQueue({
+          prismaTicketId: ticket.id,
+          conversationId: conversationId || null,
+          reference,
+          title,
+          description,
+          priority: topic === "payment" ? "high" : "medium",
+          sourceSite: sourceWebsite,
+          visitorContact: contact,
         });
       }
 

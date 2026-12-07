@@ -4,6 +4,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getBusinessBySiteKey, enterBusinessContext } from "@/lib/tenant";
 import { isCompanyBusiness } from "@/lib/company-identity";
 import { prisma } from "@/lib/prisma";
+import { COMPANY_SLUG, readStaffRepliesForConversation } from "@/lib/support-mirror";
 
 /**
  * Public widget thread-read endpoint.
@@ -121,6 +122,19 @@ export async function GET(request: NextRequest) {
         content: message.content,
         createdAt: message.createdAt,
       }));
+
+    // Unified queue: replies typed in the Admin Console on the mirrored
+    // Firestore ticket show up in the same widget thread.
+    if ((business as { slug?: string }).slug === COMPANY_SLUG) {
+      const staff = await readStaffRepliesForConversation(
+        conversation.id,
+        sinceDate && !Number.isNaN(sinceDate.getTime()) ? sinceDate : null
+      );
+      for (const r of staff) {
+        messages.push({ id: r.id, role: "assistant", content: r.content, createdAt: r.createdAt });
+      }
+      messages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    }
 
     return NextResponse.json({
       messages,

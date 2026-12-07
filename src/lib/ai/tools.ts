@@ -709,10 +709,34 @@ async function createTicket(
     }),
   });
 
-  const reference = await storeTicketReference(
-    ticket.id,
-    await resolveTenantBusinessId()
-  );
+  const tenantBusinessId = await resolveTenantBusinessId();
+  const reference = await storeTicketReference(ticket.id, tenantBusinessId);
+
+  // Unified queue: Ride Bangla's own widget tickets also reach the Admin
+  // Console (Firestore support_tickets). Best-effort, never blocks the chat.
+  try {
+    const { getUnscopedPrisma } = await import("../prisma");
+    const { COMPANY_SLUG, mirrorTicketToSupportQueue } = await import("../support-mirror");
+    const biz = tenantBusinessId
+      ? ((await getUnscopedPrisma().business.findUnique({
+          where: { id: tenantBusinessId },
+          select: { slug: true },
+        })) as { slug?: string } | null)
+      : null;
+    if (biz?.slug === COMPANY_SLUG) {
+      await mirrorTicketToSupportQueue({
+        prismaTicketId: ticket.id,
+        conversationId: conversationId || null,
+        reference,
+        title: String(args.title ?? "AI chat ticket"),
+        description,
+        priority: (args.priority as string) || null,
+        sourceSite: attribution.sourceSite,
+      });
+    }
+  } catch {
+    // mirror is optional
+  }
 
   return JSON.stringify({
     success: true,
