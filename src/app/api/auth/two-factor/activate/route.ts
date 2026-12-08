@@ -16,6 +16,8 @@
  * and activation still demands THEIR OWN app's code.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { checkDurableLockout, clearDurableLimit, recordDurableFailure } from "@/lib/durable-rate-limit";
+import { TWO_FACTOR_DURABLE_LIMIT, twoFactorDurableKey } from "@/lib/two-factor-durable";
 import { getUnscopedPrisma } from "@/lib/prisma";
 import { requireAuth, isAuthenticated } from "@/lib/route-auth";
 import {
@@ -86,6 +88,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Durable (cross-instance) per-account gate: the in-memory counter above
+  // resets on every cold start / other instance, so TOTP could be guessed
+  // across instances. Same 5 failures / 15 min -> 429 contract.
+  if (!(await checkDurableLockout(twoFactorDurableKey(auth.userId))).allowed) {
+    return NextResponse.json(
+      { error: "Too many incorrect codes. Please wait a few minutes and try again." },
+      { status: 429 }
+    );
+  }
+
   let pendingSecret: string;
   try {
     pendingSecret = decryptTotpSecret(state.pendingSecretEncrypted!);
@@ -101,6 +113,7 @@ export async function POST(request: NextRequest) {
 
   if (!verifyTotpCode(pendingSecret, code)) {
     recordTwoFactorChallengeFailure(auth.userId);
+    await recordDurableFailure(twoFactorDurableKey(auth.userId), TWO_FACTOR_DURABLE_LIMIT);
     return NextResponse.json(
       { error: "Invalid or expired code. Enter the current code from your authenticator app." },
       { status: 401 }
@@ -110,6 +123,7 @@ export async function POST(request: NextRequest) {
   // Code verified against the holder's OWN pending secret — activation
   // happens here, and only here.
   clearTwoFactorChallengeAttempts(auth.userId);
+  await clearDurableLimit(twoFactorDurableKey(auth.userId));
   const backupCodes = generateBackupCodes();
   const now = new Date();
   await db.admin.update({

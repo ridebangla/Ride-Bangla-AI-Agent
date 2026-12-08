@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { consumeDurableLimit } from "@/lib/durable-rate-limit";
 import { getAdminDb } from "@/lib/firestore";
 import { getCurrentUser } from "@/lib/auth";
 import { FieldValue } from "firebase-admin/firestore";
@@ -46,7 +47,13 @@ async function authorize(ticketId: string, token: string, uid: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const rl = checkRateLimit(`contact-thread:${ip(request)}`, RATE_LIMITS.api);
+  const rl0 = checkRateLimit(`contact-thread:${ip(request)}`, RATE_LIMITS.api);
+  // Guest tickets are read with an access token (?k=): cap guessing
+  // durably too (cross-instance), 120 reads / 15 min / IP.
+  const dl = rl0.allowed
+    ? await consumeDurableLimit(`contact-thread-get:${ip(request)}`, { max: 120, windowMs: 15 * 60 * 1000 })
+    : null;
+  const rl = dl && !dl.allowed ? { allowed: false } : rl0;
   if (!rl.allowed) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   const id = request.nextUrl.searchParams.get("id") || "";
   const k = request.nextUrl.searchParams.get("k") || "";
@@ -105,7 +112,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(`contact-thread-post:${ip(request)}`, RATE_LIMITS.contact);
+  const rl0 = checkRateLimit(`contact-thread-post:${ip(request)}`, RATE_LIMITS.contact);
+  const dl = rl0.allowed
+    ? await consumeDurableLimit(`contact-thread-post:${ip(request)}`, {
+        max: RATE_LIMITS.contact.maxRequests,
+        windowMs: RATE_LIMITS.contact.windowMs,
+      })
+    : null;
+  const rl = dl && !dl.allowed ? { allowed: false } : rl0;
   if (!rl.allowed) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   let body: Record<string, unknown>;
   try {

@@ -15,6 +15,7 @@ import {
 } from "@/lib/reserved-names";
 import { TRIAL_MS, TRIAL_DAYS } from "@/lib/subscription";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { consumeDurableLimit } from "@/lib/durable-rate-limit";
 import { logger } from "@/lib/logger";
 
 function getFirebaseAdminAuth(): admin.auth.Auth {
@@ -68,6 +69,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Too many signup attempts. Please try again later." },
       { status: 429 }
+    );
+  }
+  // Durable (cross-instance) cap: 10 signups / hour / IP.
+  const durable = await consumeDurableLimit(`signup:${ip}`, { max: 10, windowMs: 60 * 60 * 1000 });
+  if (!durable.allowed) {
+    return NextResponse.json(
+      { error: "Too many signup attempts. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(durable.retryAfterSec) } }
     );
   }
 

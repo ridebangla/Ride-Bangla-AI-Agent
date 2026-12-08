@@ -27,6 +27,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { consumeDurableLimit } from "@/lib/durable-rate-limit";
 import { getAdminDb } from "@/lib/firestore";
 import { getCurrentUser } from "@/lib/auth";
 import { logger } from "@/lib/logger";
@@ -204,7 +205,17 @@ export async function POST(request: NextRequest) {
   }
 
   // Rate-limit per IP (public, spam-prone).
-  const rl = checkRateLimit(`contact:${clientIp(request)}`, RATE_LIMITS.contact);
+  const rl0 = checkRateLimit(`contact:${clientIp(request)}`, RATE_LIMITS.contact);
+  // Durable (cross-instance) twin of the in-memory bucket.
+  const dl = rl0.allowed
+    ? await consumeDurableLimit(`contact:${clientIp(request)}`, {
+        max: RATE_LIMITS.contact.maxRequests,
+        windowMs: RATE_LIMITS.contact.windowMs,
+      })
+    : null;
+  const rl = dl && !dl.allowed
+    ? { allowed: false, remaining: 0, resetAt: Date.now() + dl.retryAfterSec * 1000 }
+    : rl0;
   if (!rl.allowed) {
     const res = NextResponse.json(
       {

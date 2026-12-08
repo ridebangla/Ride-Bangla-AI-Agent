@@ -52,6 +52,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, runWithBusiness, withBusinessId } from "@/lib/prisma";
 import { getBusinessBySiteKey } from "@/lib/tenant";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { consumeDurableLimit } from "@/lib/durable-rate-limit";
 import { ticketReference } from "@/lib/ai/behaviour";
 import { logger } from "@/lib/logger";
 import { COMPANY_SLUG, mirrorTicketToSupportQueue } from "@/lib/support-mirror";
@@ -167,10 +168,20 @@ export async function POST(request: NextRequest) {
   }
 
   // Rate-limit per IP (public, spam-prone).
-  const rl = checkRateLimit(
+  const rl0 = checkRateLimit(
     `public-ticket:${clientIp(request)}`,
     RATE_LIMITS.publicTicket
   );
+  // Durable (cross-instance) twin of the in-memory bucket.
+  const dl = rl0.allowed
+    ? await consumeDurableLimit(`public-ticket:${clientIp(request)}`, {
+        max: RATE_LIMITS.publicTicket.maxRequests,
+        windowMs: RATE_LIMITS.publicTicket.windowMs,
+      })
+    : null;
+  const rl = dl && !dl.allowed
+    ? { allowed: false, remaining: 0, resetAt: Date.now() + dl.retryAfterSec * 1000 }
+    : rl0;
   if (!rl.allowed) {
     const res = NextResponse.json(
       {

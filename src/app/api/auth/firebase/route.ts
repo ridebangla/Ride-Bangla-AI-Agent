@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth";
 import { resolveSignInAdmin } from "@/lib/admin-resolution";
 import { logger } from "@/lib/logger";
+import { consumeDurableLimit, clientIpOf } from "@/lib/durable-rate-limit";
 
 function getFirebaseAdminAuth(): admin.auth.Auth {
   if (!admin.apps.length) {
@@ -44,6 +45,18 @@ function getFirebaseAdminAuth(): admin.auth.Auth {
 // Bootstrap: the first-ever Firebase sign-in becomes Super Admin.
 // Afterwards the email must match an existing agent admin (fail-closed).
 export async function POST(request: NextRequest) {
+  // Durable per-IP cap (cross-instance): 30 exchanges / 15 min. A real
+  // sign-in is one call; this only bites token-stuffing / replay floods.
+  const durable = await consumeDurableLimit(`fb-auth:${clientIpOf(request)}`, {
+    max: 30,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!durable.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(durable.retryAfterSec) } }
+    );
+  }
   try {
     const body = await request.json();
     const { idToken } = body;

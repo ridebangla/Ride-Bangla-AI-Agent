@@ -21,6 +21,8 @@
  *   (access 1h + rotating refresh 30d) via setSessionCookies.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { checkDurableLockout, clearDurableLimit, recordDurableFailure } from "@/lib/durable-rate-limit";
+import { TWO_FACTOR_DURABLE_LIMIT, twoFactorDurableKey } from "@/lib/two-factor-durable";
 import { getUnscopedPrisma } from "@/lib/prisma";
 import {
   clearTwoFactorPendingCookie,
@@ -102,9 +104,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Durable (cross-instance) per-account gate: the in-memory counter above
+  // resets on every cold start / other instance, so TOTP could be guessed
+  // across instances. Same 5 failures / 15 min -> 429 contract.
+  if (!(await checkDurableLockout(twoFactorDurableKey(payload.userId))).allowed) {
+    return NextResponse.json(
+      { error: "Too many incorrect codes. Please wait a few minutes and try again." },
+      { status: 429 }
+    );
+  }
+
   const result = verifySecondFactor(state, code);
   if (!result.ok) {
     recordTwoFactorChallengeFailure(payload.userId);
+    await recordDurableFailure(twoFactorDurableKey(payload.userId), TWO_FACTOR_DURABLE_LIMIT);
     return NextResponse.json(
       { error: "Invalid or expired code. Enter the current code from your authenticator app, or a backup code." },
       { status: 401 }
@@ -112,6 +125,7 @@ export async function POST(request: NextRequest) {
   }
 
   clearTwoFactorChallengeAttempts(payload.userId);
+  await clearDurableLimit(twoFactorDurableKey(payload.userId));
   if (result.method === "backup" && result.consumedHash) {
     // Single use: the spent backup code is removed immediately.
     await db.admin.update({

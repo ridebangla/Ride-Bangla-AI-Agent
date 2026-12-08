@@ -49,6 +49,7 @@ import {
 } from "@/lib/admin-resolution";
 import { TRIAL_MS, TRIAL_DAYS } from "@/lib/subscription";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { consumeDurableLimit } from "@/lib/durable-rate-limit";
 import { logger } from "@/lib/logger";
 import {
   RESERVED_NAME_ERROR,
@@ -104,6 +105,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Too many attempts. Please try again later." },
       { status: 429 }
+    );
+  }
+  const durable = await consumeDurableLimit(`google-auth:${ip}`, { max: 10, windowMs: 60 * 60 * 1000 });
+  if (!durable.allowed) {
+    return NextResponse.json(
+      { error: "Too many attempts. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(durable.retryAfterSec) } }
     );
   }
 
