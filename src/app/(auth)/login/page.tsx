@@ -10,9 +10,11 @@ import {
 } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase-client";
 import { GoogleButton } from "@/components/auth/google-button";
+import HumanCheck, { useHumanGate } from "@/components/auth/human-check";
 
 export default function LoginPage() {
   const router = useRouter();
+  const human = useHumanGate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -60,6 +62,10 @@ export default function LoginPage() {
       setResetMsg("Enter your email above first, then tap Forgot password.");
       return;
     }
+    if (!human.consume()) {
+      setResetMsg("Solve the logo puzzle first to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিন।");
+      return;
+    }
     setResetSending(true);
     try {
       // Passwords live in Firebase Auth only (this app never stores them),
@@ -86,6 +92,11 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const humanToken = human.consume();
+    if (!humanToken) {
+      setError("Solve the logo puzzle to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিশ্চিত করুন যে আপনি রোবট নন।");
+      return;
+    }
     setLoading(true);
 
     try {
@@ -102,7 +113,7 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/firebase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify({ idToken, humanToken }),
       });
       const data = await res.json();
 
@@ -203,12 +214,15 @@ export default function LoginPage() {
       {/* TEAM 2FA: Google sign-in that lands on a 2FA challenge shows the
           code form instead of navigating to the dashboard (no session
           exists yet at that point). */}
+      {!twoFactorRequired && <HumanCheck isBn={false} onChange={human.onChange} resetKey={human.resetKey} />}
+      {!twoFactorRequired && <div className="h-4" />}
       {!twoFactorRequired && (
         <GoogleButton
           endpoint="/api/auth/firebase"
           label="Continue with Google"
           onError={setError}
           onTwoFactorRequired={() => setTwoFactorRequired(true)}
+          takeHumanToken={human.consume}
         />
       )}
 

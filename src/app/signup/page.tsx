@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { GoogleButton } from "@/components/auth/google-button";
+import HumanCheck, { useHumanGate } from "@/components/auth/human-check";
 import { t } from "@/lib/i18n";
 
 const TRIAL_POINTS = [
@@ -38,6 +39,7 @@ const PLAN_INFO_YEARLY: Record<string, { name: string; price: string }> = {
 
 export default function SignupPage() {
   const router = useRouter();
+  const human = useHumanGate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -69,6 +71,11 @@ export default function SignupPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const humanToken = human.consume();
+    if (!humanToken) {
+      setError("Solve the logo puzzle to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিশ্চিত করুন যে আপনি রোবট নন।");
+      return;
+    }
     setLoading(true);
     try {
       // Email + password only — no form-filling at signup. The business
@@ -76,7 +83,7 @@ export default function SignupPage() {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, humanToken }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -192,11 +199,16 @@ export default function SignupPage() {
               </div>
             )}
 
+            {/* "I'm not a robot" logo puzzle gates Google and email signup */}
+            <HumanCheck isBn={false} onChange={human.onChange} resetKey={human.resetKey} />
+            <div className="h-4" />
+
             {/* Google first — one tap, straight into the dashboard */}
             <GoogleButton
               endpoint="/api/auth/google"
               label="Continue with Google"
               onError={setError}
+              takeHumanToken={human.consume}
             />
             <p className="text-xs text-rbai-text-light mt-2.5 text-center">
               {t("signup.google_note")}

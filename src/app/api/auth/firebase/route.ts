@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { assertHumanToken, humanCheckFailure } from "@/lib/human-check";
 import * as admin from "firebase-admin";
 import { getUnscopedPrisma } from "@/lib/prisma";
 import {
@@ -64,6 +65,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Sign-in token is required" },
         { status: 400 }
+      );
+    }
+    // "I'm not a robot" slider puzzle: server-enforced, single-use token.
+    try {
+      await assertHumanToken(body.humanToken);
+    } catch (err) {
+      const f = humanCheckFailure(err);
+      return NextResponse.json(
+        { error: "Please complete the robot check and try again.", code: f?.error ?? "human-check-invalid" },
+        { status: f?.status === 503 ? 503 : 403 }
       );
     }
 

@@ -98,6 +98,8 @@ const TIMEOUT_MESSAGE =
  *  getRedirectResult MUST surface) from a plain page load (where a
  *  redirect-result timeout stays silent — log only). */
 const REDIRECT_FLAG = "rbai-google-redirect";
+/** Solved robot-check token carried across the Google redirect round-trip (5 min TTL). */
+const HUMAN_FLAG = "rbai-human-token";
 
 /** Worst case the user ever waits on the spinner before an honest error. */
 const POPUP_TIMEOUT_MS = 30_000;
@@ -150,6 +152,7 @@ export function GoogleButton({
   label,
   onError,
   onTwoFactorRequired,
+  takeHumanToken,
 }: {
   endpoint: "/api/auth/google" | "/api/auth/firebase";
   label: string;
@@ -158,12 +161,14 @@ export function GoogleButton({
   // no session was issued — the caller shows its code-entry form
   // instead of navigating. Without a handler, fall back to /login.
   onTwoFactorRequired?: () => void;
+  /** Returns (and consumes) the solved robot-check token, or null. */
+  takeHumanToken: () => string | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const exchangingRef = useRef(false);
 
-  async function exchange(user: User) {
+  async function exchange(user: User, humanToken: string | null) {
     if (exchangingRef.current) return;
     exchangingRef.current = true;
     setLoading(true);
@@ -181,7 +186,7 @@ export function GoogleButton({
         fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken }),
+          body: JSON.stringify({ idToken, humanToken }),
         }),
         SESSION_TIMEOUT_MS,
         () => signInTimeoutError()
@@ -242,7 +247,14 @@ export function GoogleButton({
         );
         if (!cancelled && result?.user) {
           onError("");
-          exchange(result.user);
+          let stored: string | null = null;
+          try {
+            stored = window.sessionStorage.getItem(HUMAN_FLAG);
+            window.sessionStorage.removeItem(HUMAN_FLAG);
+          } catch {
+            /* storage unavailable */
+          }
+          exchange(result.user, stored);
         }
       } catch (err) {
         if (cancelled) return;
@@ -296,8 +308,13 @@ export function GoogleButton({
   }
 
   async function handleClick() {
-    setLoading(true);
     onError("");
+    const humanToken = takeHumanToken();
+    if (!humanToken) {
+      onError("Solve the logo puzzle to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিশ্চিত করুন যে আপনি রোবট নন।");
+      return;
+    }
+    setLoading(true);
     let auth;
     try {
       auth = getFirebaseAuth();
@@ -312,7 +329,7 @@ export function GoogleButton({
         POPUP_TIMEOUT_MS,
         () => signInTimeoutError()
       );
-      await exchange(cred.user);
+      await exchange(cred.user, humanToken);
     } catch (err) {
       const code = errorCode(err);
       if (REDIRECT_FALLBACK_CODES.has(code)) {
@@ -323,6 +340,7 @@ export function GoogleButton({
         // redirect return from a plain page load.
         try {
           window.sessionStorage.setItem(REDIRECT_FLAG, "1");
+          window.sessionStorage.setItem(HUMAN_FLAG, humanToken);
         } catch {
           /* storage unavailable — redirect result is still attempted */
         }

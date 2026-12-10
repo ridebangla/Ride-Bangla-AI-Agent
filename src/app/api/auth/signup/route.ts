@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { assertHumanToken, humanCheckFailure } from "@/lib/human-check";
 import * as admin from "firebase-admin";
 import { randomUUID } from "crypto";
 import { getUnscopedPrisma } from "@/lib/prisma";
@@ -82,6 +83,16 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
+    // "I'm not a robot" slider puzzle: server-enforced, single-use token.
+    try {
+      await assertHumanToken(body.humanToken);
+    } catch (err) {
+      const f = humanCheckFailure(err);
+      return NextResponse.json(
+        { error: "Please complete the robot check and try again.", code: f?.error ?? "human-check-invalid" },
+        { status: f?.status === 503 ? 503 : 403 }
+      );
+    }
     // Done-for-you model: signup takes email + password only. The business
     // name is optional here — the customer can set it from the dashboard
     // (Done-for-You Setup application). Never required at signup.
