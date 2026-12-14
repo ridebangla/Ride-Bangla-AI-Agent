@@ -162,7 +162,7 @@ export function GoogleButton({
   // instead of navigating. Without a handler, fall back to /login.
   onTwoFactorRequired?: () => void;
   /** Returns (and consumes) the solved robot-check token, or null. */
-  takeHumanToken: () => string | null;
+  takeHumanToken: () => Promise<string | null>;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -309,11 +309,8 @@ export function GoogleButton({
 
   async function handleClick() {
     onError("");
-    const humanToken = takeHumanToken();
-    if (!humanToken) {
-      onError("Solve the logo puzzle to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিশ্চিত করুন যে আপনি রোবট নন।");
-      return;
-    }
+    const humanToken = await takeHumanToken();
+    if (!humanToken) return;
     setLoading(true);
     let auth;
     try {

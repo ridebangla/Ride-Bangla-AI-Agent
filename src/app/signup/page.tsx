@@ -71,11 +71,8 @@ export default function SignupPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    const humanToken = human.consume();
-    if (!humanToken) {
-      setError("Solve the logo puzzle to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিশ্চিত করুন যে আপনি রোবট নন।");
-      return;
-    }
+    const humanToken = await human.request();
+    if (!humanToken) return;
     setLoading(true);
     try {
       // Email + password only — no form-filling at signup. The business
@@ -200,7 +197,7 @@ export default function SignupPage() {
             )}
 
             {/* "I'm not a robot" logo puzzle gates Google and email signup */}
-            <HumanCheck isBn={false} onChange={human.onChange} resetKey={human.resetKey} />
+            <HumanCheck open={human.visible} isBn={false} onSolved={(token) => human.finish(token)} onClose={() => human.finish(null)} />
             <div className="h-4" />
 
             {/* Google first — one tap, straight into the dashboard */}
@@ -208,7 +205,7 @@ export default function SignupPage() {
               endpoint="/api/auth/google"
               label="Continue with Google"
               onError={setError}
-              takeHumanToken={human.consume}
+              takeHumanToken={human.request}
             />
             <p className="text-xs text-rbai-text-light mt-2.5 text-center">
               {t("signup.google_note")}

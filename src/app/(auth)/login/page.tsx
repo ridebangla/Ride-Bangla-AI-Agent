@@ -62,10 +62,7 @@ export default function LoginPage() {
       setResetMsg("Enter your email above first, then tap Forgot password.");
       return;
     }
-    if (!human.consume()) {
-      setResetMsg("Solve the logo puzzle first to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিন।");
-      return;
-    }
+    if (!(await human.request())) return;
     setResetSending(true);
     try {
       // Passwords live in Firebase Auth only (this app never stores them),
@@ -92,11 +89,8 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    const humanToken = human.consume();
-    if (!humanToken) {
-      setError("Solve the logo puzzle to confirm you are not a robot. · লোগো পাজলটি মিলিয়ে নিশ্চিত করুন যে আপনি রোবট নন।");
-      return;
-    }
+    const humanToken = await human.request();
+    if (!humanToken) return;
     setLoading(true);
 
     try {
@@ -214,7 +208,7 @@ export default function LoginPage() {
       {/* TEAM 2FA: Google sign-in that lands on a 2FA challenge shows the
           code form instead of navigating to the dashboard (no session
           exists yet at that point). */}
-      {!twoFactorRequired && <HumanCheck isBn={false} onChange={human.onChange} resetKey={human.resetKey} />}
+      <HumanCheck open={human.visible} isBn={false} onSolved={(token) => human.finish(token)} onClose={() => human.finish(null)} />
       {!twoFactorRequired && <div className="h-4" />}
       {!twoFactorRequired && (
         <GoogleButton
@@ -222,7 +216,7 @@ export default function LoginPage() {
           label="Continue with Google"
           onError={setError}
           onTwoFactorRequired={() => setTwoFactorRequired(true)}
-          takeHumanToken={human.consume}
+          takeHumanToken={human.request}
         />
       )}
 
