@@ -147,7 +147,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return errorResponse("Too many requests. Try again shortly.", 429);
   }
 
-  const denied = await authorize(request);
+  // A database / Firebase Admin outage inside authorize() used to throw an
+  // uncaught 500 WITHOUT CORS headers, which the browser reports only as
+  // "Failed to fetch". Always answer with CORS headers and a readable reason.
+  let denied: NextResponse | null;
+  try {
+    denied = await authorize(request);
+  } catch (error) {
+    logger.error("launch-readiness authorize failed", error);
+    return errorResponse(
+      "The AI Agent could not verify your sign-in (its database or Firebase Admin connection is unavailable).",
+      503
+    );
+  }
   if (denied) return denied;
 
   try {
