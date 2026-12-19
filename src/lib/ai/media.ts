@@ -61,9 +61,10 @@ export async function describeImageWithVision(
 export async function transcribeAudio(
   keys: ProviderKeys,
   bytes: Buffer,
-  mimeType: string
+  mimeType: string,
+  hints: { language?: "bn" | "en"; vocabulary?: string } = {}
 ): Promise<string> {
-  const text = await transcribeAudioWithFallback(keys, { bytes, mimeType }, { label: "voice" });
+  const text = await transcribeAudioWithFallback(keys, { bytes, mimeType, ...hints }, { label: "voice" });
   if (!text) throw new Error("No AI provider key configured");
   return text;
 }

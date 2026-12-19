@@ -208,6 +208,37 @@ export async function postReply(
   }
 }
 
+/**
+ * Hide a public comment on the business's own page/post (Facebook:
+ * is_hidden=true; Instagram: hide=true). The comment stays visible to its
+ * author and the owner and can be unhidden from the platform. Throws on a
+ * non-OK response so callers can record an honest failure.
+ */
+export async function hideComment(
+  platform: "facebook" | "instagram",
+  token: string,
+  commentId: string
+): Promise<void> {
+  const base = "https://graph.facebook.com/v21.0";
+  const { signal, clear } = withTimeout();
+  try {
+    const params = new URLSearchParams({ access_token: token });
+    params.set(platform === "facebook" ? "is_hidden" : "hide", "true");
+    const res = await fetch(`${base}/${encodeURIComponent(commentId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString(),
+      signal,
+    });
+    const body = await res.text();
+    if (!res.ok) {
+      throw new Error(`hide comment failed (HTTP ${res.status}): ${body.slice(0, 300)}`);
+    }
+  } finally {
+    clear();
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Fetchers per platform
 // ---------------------------------------------------------------------------

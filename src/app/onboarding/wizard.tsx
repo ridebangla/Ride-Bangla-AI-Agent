@@ -1,5 +1,6 @@
 "use client";
 
+import VoiceDictateButton from "@/components/ui/voice-dictate-button";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -648,6 +649,13 @@ export default function OnboardingWizard() {
                   Menu, price list, about-us, FAQs — anything that helps the AI
                   answer customers.
                 </p>
+                <div className="mb-2 flex justify-end">
+                  <VoiceDictateButton
+                    onText={(t) =>
+                      setPastedText((v) => (v ? `${v.trimEnd()}\n${t}` : t))
+                    }
+                  />
+                </div>
                 <textarea
                   value={pastedText}
                   onChange={(e) => setPastedText(e.target.value)}

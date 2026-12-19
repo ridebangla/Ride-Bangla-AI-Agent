@@ -30,6 +30,8 @@ import {
   removeBusinessWebsite,
 } from "@/lib/business-websites";
 import { logger } from "@/lib/logger";
+import { isCompanyBusiness } from "@/lib/company-identity";
+import { COMPANY_SURFACES } from "@/lib/company-surfaces";
 
 export const runtime = "nodejs";
 
@@ -104,9 +106,29 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json().catch(() => ({}));
-    const result = await addBusinessWebsite(businessId, body?.url, {
-      fullSite: body?.fullSite === true,
-    });
+    // Company shortcut: { companySite: "tools" } indexes that Ride Bangla
+    // site's own URL (full-site crawl) into THIS business's memory — only
+    // for the company's own businesses, so each site's agent can learn
+    // its own website in one call. Tenants cannot use it.
+    let url = body?.url;
+    let fullSite = body?.fullSite === true;
+    if (typeof body?.companySite === "string") {
+      if (!(await isCompanyBusiness(businessId))) {
+        return NextResponse.json(
+          { error: "Not available for this account." },
+          { status: 403 }
+        );
+      }
+      const surface = COMPANY_SURFACES.find(
+        (x) => x.key === body.companySite && x.key !== "ai"
+      );
+      if (!surface) {
+        return NextResponse.json({ error: "Unknown company site." }, { status: 400 });
+      }
+      url = `https://${surface.hosts[0]}`;
+      fullSite = true;
+    }
+    const result = await addBusinessWebsite(businessId, url, { fullSite });
     if ("error" in result) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }

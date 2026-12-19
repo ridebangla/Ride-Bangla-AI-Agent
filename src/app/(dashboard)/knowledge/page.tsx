@@ -1,5 +1,6 @@
 "use client";
 
+import VoiceDictateButton from "@/components/ui/voice-dictate-button";
 import { Header } from "@/components/layout/header";
 import { cn } from "@/lib/utils";
 import {
@@ -734,9 +735,19 @@ export default function KnowledgeBasePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-rbai-text mb-1.5">
-                  Content
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-rbai-text">
+                    Content
+                  </label>
+                  <VoiceDictateButton
+                    onText={(t) =>
+                      setEntryForm((f) => ({
+                        ...f,
+                        content: f.content ? `${f.content.trimEnd()}\n${t}` : t,
+                      }))
+                    }
+                  />
+                </div>
                 <textarea
                   value={entryForm.content}
                   onChange={(e) => setEntryForm({ ...entryForm, content: e.target.value })}

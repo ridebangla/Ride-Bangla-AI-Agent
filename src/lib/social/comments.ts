@@ -18,7 +18,14 @@ import { prisma, withBusinessId } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { getOpenAI, getKnowledgeContext } from "@/lib/social/ai";
 import { getActiveAccounts, getDecryptedToken } from "@/lib/social/accounts";
-import { postReply as postPlatformReply } from "@/lib/social/engagement";
+import {
+  postReply as postPlatformReply,
+  hideComment,
+} from "@/lib/social/engagement";
+import {
+  classifyComment,
+  parseCommentModeration,
+} from "@/lib/social/comment-moderation";
 import { decideCommentAutoPost } from "@/lib/owner-controls/send-path-gate";
 import { getSettingsOwnerControlAdapter } from "@/lib/owner-controls/settings-owner-control-adapter";
 import {
@@ -61,6 +68,7 @@ export async function draftCommentReply(
     "Write a short, warm, polite, human-like reply to a customer's comment",
     `on ${platform}. Reply in the SAME language the customer used (Bengali`,
     "or English). Keep it under 60 words. No markdown, no hashtags.",
+    "Act like a friendly human salesperson: answer the actual question using only the business facts below; if a price, stock or delivery detail is not in them, never guess — invite the customer to send a message in the inbox so the team can confirm. For an interested customer, invite them to message us to place the order. Never argue, never insult, never repeat abusive words; stay calm and kind.",
     knowledge
       ? `\nBusiness facts you may use (do not invent others):\n${knowledge}`
       : "",
@@ -230,6 +238,68 @@ export async function handleCommentEvent(event: CommentEvent): Promise<{
       `[comments] comment-reply toggle blocked draft for ${platform} ${commentId} (blockedBy=${commentDecision.blockedBy})`
     );
     return stored;
+  }
+
+  // MODERATION (owner requirement 2026-12-19): abusive, spam and
+  // "don't buy" comments are hidden from the page automatically and get
+  // NO reply (never feed a troll). Genuine complaints are not hidden —
+  // they flow on to an empathetic draft. Each hide is stored with its
+  // category + matched term so the owner can audit and unhide.
+  let moderationSettings = parseCommentModeration(undefined);
+  try {
+    const modSettings = (await prisma.settings.findFirst()) as
+      | Record<string, unknown>
+      | null;
+    moderationSettings = parseCommentModeration(modSettings?.commentModeration);
+  } catch {
+    /* missing settings = defaults (on) */
+  }
+  const verdict = classifyComment(text, moderationSettings);
+  if (verdict.hide) {
+    let hidden = false;
+    let hideError = "";
+    if (account) {
+      try {
+        await hideComment(platform, getDecryptedToken(account), commentId);
+        hidden = true;
+      } catch (err) {
+        hideError = err instanceof Error ? err.message.slice(0, 200) : "hide failed";
+        logger.warn("[comments] auto-hide failed", { platform, commentId, error: hideError });
+      }
+    } else {
+      hideError = "no connected account for this comment";
+    }
+    const stored = await prisma.socialInteraction.create({
+      data: withBusinessId({
+        platform,
+        kind: "comment",
+        externalId: commentId,
+        parentRef,
+        customerRef: authorRef,
+        content: `${authorName}: ${text}`.slice(0, 1000),
+        authorName,
+        commentText: text,
+        likes: 0,
+        replied: false,
+        repliedAt: null,
+        replyRef: "",
+        draftReply: "",
+        hidden,
+        moderation: {
+          category: verdict.category,
+          matched: verdict.matched,
+          hideError: hideError || null,
+        },
+        ...(account ? { socialAccountId: account.id } : {}),
+      }),
+    });
+    logger.info("[comments] comment moderated", {
+      platform,
+      commentId,
+      category: verdict.category,
+      hidden,
+    });
+    return { interactionId: stored.id, autoReplied: false };
   }
 
   // Draft the reply (stored, not sent). If the AI isn't configured, the

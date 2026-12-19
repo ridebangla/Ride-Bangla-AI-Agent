@@ -1413,6 +1413,10 @@ export async function streamWithFallback(
 export interface MediaCallInput {
   bytes: Buffer;
   mimeType: string;
+  /** Transcription hint: spoken language ("bn" | "en"). Optional. */
+  language?: "bn" | "en";
+  /** Transcription hint: business/product words to spell correctly. Optional. */
+  vocabulary?: string;
 }
 
 function dataUri(bytes: Buffer, mimeType: string): string {
@@ -1581,7 +1585,16 @@ async function transcribeOneProvider(
           {
             role: "user",
             parts: [
-              { text: "Transcribe this audio exactly, word for word. Return only the transcript, no commentary." },
+              {
+                text:
+                  "Transcribe this audio exactly, word for word. Return only the transcript, no commentary." +
+                  (input.language === "bn"
+                    ? " The speaker is speaking Bengali (some English words may be mixed in): write Bengali in Bengali script with correct standard spelling and punctuation."
+                    : "") +
+                  (input.vocabulary
+                    ? ` Spell these business terms exactly: ${input.vocabulary.slice(0, 300)}.`
+                    : ""),
+              },
               { inlineData: { mimeType: cleanMimeType(input.mimeType) || input.mimeType, data: input.bytes.toString("base64") } },
             ],
           },
@@ -1619,7 +1632,12 @@ async function transcribeOneProvider(
   let lastErr: unknown = null;
   for (const model of transcriptionModelsFor(provider)) {
     try {
-      const result = await client.audio.transcriptions.create({ file, model });
+      const result = await client.audio.transcriptions.create({
+        file,
+        model,
+        ...(input.language ? { language: input.language } : {}),
+        ...(input.vocabulary ? { prompt: input.vocabulary.slice(0, 220) } : {}),
+      });
       const text = (result.text ?? "").trim();
       if (!text) throw new Error(`${provider}: transcription came back empty`);
       return text;
