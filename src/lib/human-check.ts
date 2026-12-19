@@ -4,8 +4,8 @@
 // this app issues AND verifies its own tokens.
 //
 // Stateless HMAC tokens: base64url(JSON) + "." + base64url(HMAC-SHA256).
-// Secret: env HUMAN_CHALLENGE_SECRET (>= 32 random chars). Missing secret =>
-// 503 (fails closed). Single use: Firestore doc captcha_used/{id} created via
+// Secret: env HUMAN_CHALLENGE_SECRET (>= 16 chars), else derived from
+// JWT_SECRET; neither present => 503 (fails closed). Single use: Firestore doc captcha_used/{id} created via
 // Admin SDK (create() fails if it already exists). Add a TTL policy on the
 // `expiresAt` field of the captcha_used collection to auto-clean.
 // Escape hatch while rolling out: HUMAN_CHECK_ENFORCE=false.
@@ -33,10 +33,19 @@ export function humanCheckEnforced(): boolean {
   return String(process.env.HUMAN_CHECK_ENFORCE || "true").toLowerCase() !== "false";
 }
 
+// Signing key. HUMAN_CHALLENGE_SECRET wins when set. Otherwise the key is
+// DERIVED from JWT_SECRET (always present — the app cannot start without
+// it) with a fixed domain-separation label, so the puzzle works on a fresh
+// deployment instead of failing with HTTP 503 ("Could not load the check")
+// until an operator remembers to add a second secret. The derived key is a
+// different value from the session key, so a challenge token can never be
+// used as a session token or vice versa.
 function secret(): string {
-  const s = process.env.HUMAN_CHALLENGE_SECRET || "";
-  if (s.length < 16) throw new HumanCheckError("human-check-not-configured", 503);
-  return s;
+  const explicit = process.env.HUMAN_CHALLENGE_SECRET || "";
+  if (explicit.length >= 16) return explicit;
+  const base = process.env.JWT_SECRET || "";
+  if (base.length < 16) throw new HumanCheckError("human-check-not-configured", 503);
+  return createHmac("sha256", base).update("ride-bangla-ai-agent:human-challenge:v1").digest("hex");
 }
 
 const b64u = (buf: Buffer) => buf.toString("base64url");

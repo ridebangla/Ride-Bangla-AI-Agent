@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 
 ### Fixed
+- Human-check puzzle no longer fails with HTTP 503 ("Could not load the check") when `HUMAN_CHALLENGE_SECRET` is not set: the signing key is derived from `JWT_SECRET` (domain-separated); still fails closed if neither exists.
 - Build: landing-theme Space Grotesk font is requested as a variable font (no weight list) — fixes Turbopack "next/font/google queries have exactly one entry"; support-mirror logger typing.
 - WhatsApp/Messenger/Instagram webhooks answer each customer message exactly once (atomic provider-message-id claim) — provider retries no longer cause duplicate replies or duplicate orders.
 - Onboarding "no website" path: landing-page publish is pre-ticked (owner can untick).
