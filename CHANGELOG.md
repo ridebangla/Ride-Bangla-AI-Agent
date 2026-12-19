@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 
 ### Fixed
+- Profile: every admin (including the Super Admin with no business workspace) can set their own name and photo (`PUT /api/profile {adminName, adminPhoto}`); the header avatar shows it. Sidebar: "Knowledge" group renamed "Train your AI" (teach by text or voice, My websites deep-link `/settings?tab=websites`).
 - Build: landing themes no longer download Space Grotesk / Playfair / Lora / Sora at build time (Turbopack `next/font/google` multi-entry failure broke every deploy); they use system font stacks, Inter stays. CSP unchanged.
 - Human-check puzzle no longer fails with HTTP 503 ("Could not load the check") when `HUMAN_CHALLENGE_SECRET` is not set: the signing key is derived from `JWT_SECRET` (domain-separated); still fails closed if neither exists.
 - Build: landing-theme Space Grotesk font is requested as a variable font (no weight list) — fixes Turbopack "next/font/google queries have exactly one entry"; support-mirror logger typing.

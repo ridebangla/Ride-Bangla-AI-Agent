@@ -120,7 +120,9 @@ export default function ProfilePage() {
           contactAddress: b?.contactAddress ?? "",
         };
         setProfile(state);
-        setPhoto(state.profilePhoto);
+        // Business workspace: the business photo. Super Admin (no
+        // workspace): their own admin photo.
+        setPhoto(b ? state.profilePhoto : (json.admin?.profilePhoto ?? ""));
         setLogo(state.logoUrl);
         setContactName(state.contactName || state.adminName);
         setContactPhone(state.contactPhone);
@@ -145,13 +147,18 @@ export default function ProfilePage() {
       const res = await fetch("/api/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contactName: contactName.trim(),
-          contactPhone: contactPhone.trim(),
-          contactAddress: contactAddress.trim(),
-          profilePhoto: photo,
-          logoUrl: logo,
-        }),
+        body: JSON.stringify(
+          profile?.hasBusiness
+            ? {
+                contactName: contactName.trim(),
+                contactPhone: contactPhone.trim(),
+                contactAddress: contactAddress.trim(),
+                profilePhoto: photo,
+                logoUrl: logo,
+              }
+            : // Super Admin: own name + own photo.
+              { adminName: contactName.trim(), adminPhoto: photo }
+        ),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Save failed.");
@@ -202,17 +209,82 @@ export default function ProfilePage() {
                 <AlertCircle className="h-5 w-5 text-rbai-primary flex-shrink-0 mt-0.5" />
                 <p>
                   You are signed in as <strong>{profile.adminRole === "super_admin" ? "Super Admin" : "an administrator"}</strong>{" "}
-                  without a business workspace. Profile photo and contact details are set inside a business workspace — they
-                  are not needed for your admin account.
+                  without a business workspace. You can set your own name and photo here; contact details and the business
+                  logo are set inside a business workspace.
                 </p>
+              </div>
+              <div className="mt-6 flex flex-col sm:flex-row items-start sm:items-center gap-6">
+                <div className="flex-shrink-0">
+                  {photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={photo}
+                      alt="Profile photo"
+                      className="h-28 w-28 rounded-full object-cover border-2 border-rbai-primary/40"
+                    />
+                  ) : (
+                    <div className="h-28 w-28 rounded-full bg-rbai-primary text-white flex items-center justify-center text-4xl font-semibold">
+                      {initial}
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-3">
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) setCropFile(f);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-rbai-primary text-white hover:bg-rbai-primary-dark transition-colors"
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                    {photo ? t("profile.change_photo") : t("profile.upload_photo")}
+                  </button>
+                  {photo && (
+                    <button
+                      type="button"
+                      onClick={() => setPhoto("")}
+                      className="ml-2 inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-rbai-border text-rbai-text hover:bg-rbai-bg transition-colors"
+                    >
+                      <Trash2 className="h-4 w-4" /> Remove
+                    </button>
+                  )}
+                  <p className="text-xs text-rbai-text-light leading-relaxed">
+                    After you pick a photo, a crop window opens: <strong>center your face inside the square</strong>.
+                  </p>
+                </div>
               </div>
               <div className="mt-6 space-y-4">
                 {field("profile.name_label", (
-                  <input value={profile.adminName} readOnly className={inputClass} />
+                  <input
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    maxLength={120}
+                    className={inputClass}
+                  />
                 ))}
                 {field("profile.email_label", (
                   <input value={profile.adminEmail} readOnly className={inputClass} />
                 ))}
+              </div>
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  onClick={save}
+                  disabled={saving || !contactName.trim()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-rbai-primary text-white hover:bg-rbai-primary-dark disabled:opacity-60 transition-colors"
+                >
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Save
+                </button>
               </div>
             </div>
           ) : (

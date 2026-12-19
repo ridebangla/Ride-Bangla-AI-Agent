@@ -5,6 +5,7 @@ import { AgentAvatar } from "@/components/agent-avatar";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
+  Globe,
   LayoutDashboard,
   Sparkles,
   BookOpen,
@@ -62,9 +63,10 @@ const sections: NavSection[] = [
     ],
   },
   {
-    title: "Knowledge",
+    title: "Train your AI",
     items: [
-      { name: "Knowledge Base", href: "/knowledge", icon: BookOpen },
+      { name: "Teach by text or voice", href: "/knowledge", icon: BookOpen },
+      { name: "My websites (AI reads them)", href: "/settings?tab=websites", icon: Globe },
       { name: "Canned Responses", href: "/canned-responses", icon: Zap },
       { name: "Automation", href: "/automation", icon: Workflow },
       { name: "Business Hours", href: "/business-hours", icon: Clock },

@@ -113,9 +113,9 @@ export function Header({ title, description, actions }: HeaderProps) {
             (typeof json.admin?.name === "string" ? json.admin.name : "") ||
             "",
           photo:
-            typeof json.business?.profilePhoto === "string"
-              ? json.business.profilePhoto
-              : "",
+            (typeof json.business?.profilePhoto === "string" && json.business.profilePhoto) ||
+            (typeof json.admin?.profilePhoto === "string" ? json.admin.profilePhoto : "") ||
+            "",
           businessName:
             typeof json.business?.name === "string" ? json.business.name : "",
           logoUrl:

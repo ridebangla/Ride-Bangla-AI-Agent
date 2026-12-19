@@ -39,6 +39,7 @@ import { checkImageDataUrl } from "@/lib/data-url";
 import { MAX_TENANT_LOGO_HTTP_CHARS } from "@/lib/tenant-logo";
 import { logger } from "@/lib/logger";
 import { requireAuth, isAuthenticated } from "@/lib/route-auth";
+import { hasPermission } from "@/lib/rbac";
 
 const PHONE_RE = /^[+\d][\d\s\-().]{1,38}$/;
 
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
   const db = getUnscopedPrisma();
   const admin = await db.admin.findUnique({
     where: { id: auth.userId },
-    select: { name: true, username: true, email: true, role: true, businessId: true },
+    select: { name: true, username: true, email: true, role: true, businessId: true, profilePhoto: true },
   });
   if (!admin) {
     return NextResponse.json({ error: "User not found." }, { status: 404 });
@@ -92,7 +93,17 @@ export async function GET(request: NextRequest) {
     (typeof admin.username === "string" ? admin.username : "") ||
     "";
   return NextResponse.json({
-    admin: { name: admin.name ?? "", email, role: admin.role ?? "" },
+    admin: {
+      name: admin.name ?? "",
+      email,
+      role: admin.role ?? "",
+      // The person's own photo (works for the Super Admin, who has no
+      // business workspace). Same data-URL storage as the business photo.
+      profilePhoto:
+        typeof (admin as { profilePhoto?: unknown }).profilePhoto === "string"
+          ? ((admin as { profilePhoto?: string }).profilePhoto as string)
+          : "",
+    },
     business: business
       ? {
           name: business.name ?? "",
@@ -116,18 +127,89 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const auth = await requireAuth(request, "settings:update");
+  // Admin-level fields (own name + photo) work for EVERY signed-in admin,
+  // including a Super Admin with no business workspace. Business fields
+  // (contact details, business photo, logo) still need a business and the
+  // settings:update permission.
+  const auth = await requireAuth(request, undefined, {
+    allowUnscopedSuperAdmin: true,
+  });
   if (!isAuthenticated(auth)) return auth;
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  const adminData: Record<string, unknown> = {};
+  if (body.adminName !== undefined) {
+    const name = String(body.adminName ?? "").trim().slice(0, 120);
+    if (!name) {
+      return NextResponse.json({ error: "Name cannot be empty." }, { status: 400 });
+    }
+    adminData.name = name;
+  }
+  if (body.adminPhoto !== undefined) {
+    const photo = String(body.adminPhoto ?? "").trim();
+    const check = checkImageDataUrl(photo);
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: 400 });
+    }
+    adminData.profilePhoto = photo || null;
+  }
+  const businessKeys = ["contactName", "contactPhone", "contactAddress", "profilePhoto", "logoUrl"];
+  const touchesBusiness = businessKeys.some((k) => body[k] !== undefined);
+
+  if (Object.keys(adminData).length > 0) {
+    if (auth.authMethod === "api_key") {
+      return NextResponse.json(
+        { error: "Personal profile can only be edited by a signed-in user." },
+        { status: 403 }
+      );
+    }
+    try {
+      await getUnscopedPrisma().admin.update({
+        where: { id: auth.userId },
+        data: adminData,
+      });
+    } catch (error) {
+      logger.error("Failed to update admin profile:", error);
+      return NextResponse.json(
+        { error: "Failed to save profile. Please try again." },
+        { status: 500 }
+      );
+    }
+    if (!touchesBusiness) {
+      return NextResponse.json({
+        admin: {
+          name: typeof adminData.name === "string" ? adminData.name : undefined,
+          profilePhoto:
+            adminData.profilePhoto === undefined
+              ? undefined
+              : ((adminData.profilePhoto as string | null) ?? ""),
+        },
+      });
+    }
+  }
+
+  if (!touchesBusiness) {
+    return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+  }
+  if (!hasPermission(auth.role, "settings:update")) {
+    return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+  }
   if (!auth.businessId) {
     return NextResponse.json(
       { error: "A business workspace is required to save a profile." },
       { status: 400 }
     );
   }
+  const businessId = auth.businessId;
 
-  return runWithBusiness(auth.businessId, async () => {
+  return runWithBusiness(businessId, async () => {
     try {
-      const body = await request.json();
       const data: Record<string, unknown> = {};
 
       if (body.contactName !== undefined) {
@@ -186,7 +268,7 @@ export async function PUT(request: NextRequest) {
       }
 
       const updated = await getUnscopedPrisma().business.update({
-        where: { id: auth.businessId },
+        where: { id: businessId },
         data,
         select: {
           profilePhoto: true,

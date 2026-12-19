@@ -991,6 +991,17 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SectionKey>("general");
   const [toasts, setToasts] = useState<Toast[]>([]);
 
+  // Deep links from the sidebar (e.g. /settings?tab=websites).
+  useEffect(() => {
+    try {
+      const wanted = new URLSearchParams(window.location.search).get("tab");
+      const hit = tabs.find((x) => x.key === wanted);
+      if (hit) setActiveTab(hit.key as SectionKey);
+    } catch {
+      /* default tab */
+    }
+  }, []);
+
   const addToast = useCallback((type: "success" | "error", message: string) => {
     const id = Date.now();
     setToasts((prev) => [...prev, { id, type, message }]);
