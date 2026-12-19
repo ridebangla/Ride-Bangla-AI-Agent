@@ -23,8 +23,15 @@ const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request, "knowledge:create");
   if (!isAuthenticated(auth)) return auth;
+  const businessId = auth.businessId;
+  if (!businessId) {
+    return NextResponse.json(
+      { error: "Voice input belongs to a business account." },
+      { status: 400 }
+    );
+  }
 
-  const rl = checkRateLimit(`dash-voice:${auth.businessId}:${auth.userId ?? "k"}`, {
+  const rl = checkRateLimit(`dash-voice:${businessId}:${auth.userId}`, {
     maxRequests: 20,
     windowMs: 60_000,
   });
@@ -48,9 +55,9 @@ export async function POST(request: NextRequest) {
   }
   const language = body.language === "en" ? "en" : body.language === "bn" ? "bn" : undefined;
 
-  return runWithBusiness(auth.businessId, async () => {
+  return runWithBusiness(businessId, async () => {
     try {
-      const keys = await resolveSiteKeys(auth.businessId);
+      const keys = await resolveSiteKeys(businessId);
       if (!hasAnyProviderKey(keys)) {
         return NextResponse.json(
           { error: "no_ai_key", message: "Add an AI provider key in Settings to use voice input." },

@@ -49,7 +49,9 @@ export async function mirrorTicketToSupportQueue(input: {
     });
     return doc.id;
   } catch (error) {
-    logger.warn("[support-mirror] mirror failed", error);
+    logger.warn("[support-mirror] mirror failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return null;
   }
 }
