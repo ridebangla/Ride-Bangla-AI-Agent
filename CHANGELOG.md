@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Facebook/Instagram comments: abusive, spam and "don't buy / scam / bad product" comments are hidden automatically from the page (Graph API hide) and get no reply; genuine questions and service complaints are never hidden. Every hide is stored with category + matched term (`hidden`, `moderation`). Settings: `commentModeration {enabled, hideDiscouraging}` (default on).
+- Agent prompt: calm professional-salesperson handling of angry/rude/abusive customers on every channel; comment replies now follow salesperson rules (facts only, invite to inbox for orders).
+- Dashboard voice dictation: `POST /api/voice/transcribe` + mic button on Knowledge content and onboarding paste box; Bengali/English language hint and business-name spelling hint for Whisper/Gemini.
+- Company businesses can index each Ride Bangla site in one call: `POST /api/business/websites {companySite:"tools"}`.
 - `submit_team_report` tool (company sites + AI portal only): defects, feedback and reviews from visitors go to a new `team_reports` collection (the Admin Panel's separate Reports section; the Admin Console must read it), never the ticket queue. Tenant turns cannot use it.
 - Per-site AI identity for Ride Bangla's own websites (`src/lib/company-surfaces.ts`): on main/studio/tools/it/co and the app webs the agent answers only from that site's own knowledge, never another site's services; it states that Ride Bangla's own sites carry no hosting fee/limit (fees apply to subscribers), and names the CEO (Enamul Seddik, co.ridebangla.bd) as its creator. Resolved server-side from Origin host + company business.
 
