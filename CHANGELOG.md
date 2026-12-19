@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 
 ### Fixed
+- Build: landing-theme Space Grotesk font is requested as a variable font (no weight list) — fixes Turbopack "next/font/google queries have exactly one entry"; support-mirror logger typing.
 - WhatsApp/Messenger/Instagram webhooks answer each customer message exactly once (atomic provider-message-id claim) — provider retries no longer cause duplicate replies or duplicate orders.
 - Onboarding "no website" path: landing-page publish is pre-ticked (owner can untick).
 

@@ -17,9 +17,12 @@ export const lpFontInter = Inter({
   display: "swap",
 });
 
+// Space Grotesk is a variable font: no explicit `weight` list, so Google
+// returns ONE variable-range face per subset (500-700 all resolve from it).
+// A weight array made the Google response multi-entry, which Turbopack's
+// font loader rejects ("next/font/google queries have exactly one entry").
 export const lpFontGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
   variable: "--lp-f-grotesk",
   display: "swap",
 });
