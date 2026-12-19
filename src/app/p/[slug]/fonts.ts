@@ -1,15 +1,19 @@
 /**
- * fonts.ts — self-hosted display fonts for the premium landing themes.
+ * fonts.ts — fonts for the premium landing themes.
  *
- * Loaded via next/font/google (same mechanism the app shell already uses),
- * so there is zero runtime font-fetch cost beyond the subsetted woff2
- * files. Each theme references these through CSS variables declared in
- * `src/lib/landing-themes.ts` (e.g. `var(--lp-f-playfair)`).
+ * Only Inter (a single variable font, already used by the app shell) is
+ * loaded through next/font/google. The display/serif faces (Space Grotesk,
+ * Playfair Display, Lora, Sora) are NOT fetched at build time any more:
+ * with Next 16 + Turbopack on Vercel, Google's multi-weight / italic CSS
+ * responses made the build fail ("next/font/google queries have exactly
+ * one entry"), taking every deployment down. They are served as system
+ * font stacks instead (see LP_SYSTEM_FONT_VARS), which also keeps the
+ * strict CSP (`font-src 'self' data:`) intact — no third-party font host.
  *
- * Bengali business names/descriptions fall back gracefully to system
- * fonts for glyphs outside the latin subset.
+ * Each theme still references `var(--lp-f-*)` from `src/lib/landing-themes.ts`.
+ * Bengali glyphs fall back to the system Bengali font as before.
  */
-import { Inter, Space_Grotesk, Playfair_Display, Lora, Sora } from "next/font/google";
+import { Inter } from "next/font/google";
 
 export const lpFontInter = Inter({
   subsets: ["latin"],
@@ -17,44 +21,14 @@ export const lpFontInter = Inter({
   display: "swap",
 });
 
-// Space Grotesk is a variable font: no explicit `weight` list, so Google
-// returns ONE variable-range face per subset (500-700 all resolve from it).
-// A weight array made the Google response multi-entry, which Turbopack's
-// font loader rejects ("next/font/google queries have exactly one entry").
-export const lpFontGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--lp-f-grotesk",
-  display: "swap",
-});
+/** CSS variable definitions for the faces that are no longer downloaded. */
+export const LP_SYSTEM_FONT_VARS = `
+  .lp-sysfonts {
+    --lp-f-grotesk: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Bengali", sans-serif;
+    --lp-f-sora: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Bengali", sans-serif;
+    --lp-f-playfair: Georgia, "Times New Roman", "Noto Serif", "Noto Serif Bengali", serif;
+    --lp-f-lora: Georgia, "Times New Roman", "Noto Serif", "Noto Serif Bengali", serif;
+  }`;
 
-export const lpFontPlayfair = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  style: ["normal", "italic"],
-  variable: "--lp-f-playfair",
-  display: "swap",
-});
-
-export const lpFontLora = Lora({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--lp-f-lora",
-  display: "swap",
-});
-
-export const lpFontSora = Sora({
-  subsets: ["latin"],
-  weight: ["400", "600", "700", "800"],
-  variable: "--lp-f-sora",
-  display: "swap",
-});
-
-/** All font variables, applied once on the landing page root element. */
-export const lpFontVariables = [
-  lpFontInter.variable,
-  lpFontGrotesk.variable,
-  lpFontPlayfair.variable,
-  lpFontLora.variable,
-  lpFontSora.variable,
-].join(" ");
+/** Classes applied once on the landing page root element. */
+export const lpFontVariables = `${lpFontInter.variable} lp-sysfonts`;

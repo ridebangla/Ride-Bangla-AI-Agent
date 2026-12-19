@@ -19,7 +19,7 @@
 
 import { ChatCtaButton } from "./chat-cta";
 import { Reveal } from "./reveal";
-import { lpFontVariables } from "./fonts";
+import { lpFontVariables, LP_SYSTEM_FONT_VARS } from "./fonts";
 import {
   getLandingThemeMeta,
   themePalette,
@@ -127,7 +127,7 @@ function themeCss(pal: ThemePalette, theme: LandingThemeId): string {
       --lp-hero-muted: ${pal.heroMuted}; --lp-cta-bg: ${pal.ctaBg}; --lp-cta-ink: ${pal.ctaInk};
       --lp-f-display: ${meta.fonts.display}; --lp-f-body: ${meta.fonts.body};
     }`;
-  return root + BASE_CSS + PER_THEME_CSS[theme];
+  return LP_SYSTEM_FONT_VARS + root + BASE_CSS + PER_THEME_CSS[theme];
 }
 
 const BASE_CSS = `
