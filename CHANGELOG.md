@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
-- Super Admin dashboard: with several businesses every API call returned 400 BUSINESS_REQUIRED, so Inbox, Conversations, Orders, Catalog, Bookings, Channels, Integrations, Team Performance, Tickets, Analytics etc. all showed "Could not load" and the AI ON/OFF switch failed. Without `?business=` a Super Admin now works inside the company's own (single internal) account; `?business=` still overrides; ambiguous cases stay fail-closed.
+- Super Admin dashboard: with several businesses every API call returned 400 BUSINESS_REQUIRED, so Inbox, Conversations, Orders, Catalog, Bookings, Channels, Integrations, Team Performance, Tickets, Analytics etc. all showed "Could not load" and the AI ON/OFF switch failed. Without `?business=` a Super Admin now works inside the company's own (single internal) account; `?business=` still overrides; the company account is recognised by the `isInternalAccount` flag OR `company_identity/current.aiBusinessIds`; if none/several are flagged the oldest active business is used (previous release only trusted the flag, which was not set on the live data, so the error persisted).
 
 ### Added
 - Facebook/Instagram comments: abusive, spam and "don't buy / scam / bad product" comments are hidden automatically from the page (Graph API hide) and get no reply; genuine questions and service complaints are never hidden. Every hide is stored with category + matched term (`hidden`, `moderation`). Settings: `commentModeration {enabled, hideDiscouraging}` (default on).
