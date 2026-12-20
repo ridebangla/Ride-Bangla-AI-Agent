@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   Workflow,
@@ -101,7 +102,7 @@ export default function AutomationPage() {
       const res = await fetch(`/api/automation?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setRules(data);
+        setRules(asList(data));
       }
     } catch (error) {
       console.error("Failed to fetch automation rules:", error);

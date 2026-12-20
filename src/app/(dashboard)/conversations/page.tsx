@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   MessageCircle,
@@ -112,7 +113,7 @@ export default function ConversationsPage() {
       const res = await fetch(withBusinessParam(`/api/conversations?${params.toString()}`));
       if (!res.ok) throw new Error("Failed to load conversations");
       const data = await res.json();
-      setConversations(data);
+      setConversations(asList(data));
     } catch (error) {
       console.error("Failed to fetch conversations:", error);
       setFetchError("Failed to load conversations. Please try refreshing the page.");

@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   Zap,
@@ -54,7 +55,7 @@ export default function CannedResponsesPage() {
       const res = await fetch(`/api/canned-responses?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setResponses(data);
+        setResponses(asList(data));
       }
     } catch (error) {
       console.error("Failed to fetch canned responses:", error);

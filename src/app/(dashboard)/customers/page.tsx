@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   Search,
@@ -164,8 +165,9 @@ export default function CustomersPage() {
         const res = await fetch(`/api/customers?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
-          setCustomers(data.customers);
-          setPagination(data.pagination);
+          setCustomers(asList(data, "customers"));
+          const pg = asPagination(data);
+          if (pg) setPagination(pg);
         }
       } catch (error) {
         console.error("Failed to fetch customers:", error);

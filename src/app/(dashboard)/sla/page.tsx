@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   Timer,
@@ -73,7 +74,7 @@ export default function SLAPage() {
       const res = await fetch("/api/sla");
       if (res.ok) {
         const data = await res.json();
-        setRules(data);
+        setRules(asList(data));
       }
     } catch (error) {
       console.error("Failed to fetch SLA rules:", error);

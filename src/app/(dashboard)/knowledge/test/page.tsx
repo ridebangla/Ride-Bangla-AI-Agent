@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import { cn } from "@/lib/utils";
 import {
@@ -78,8 +79,8 @@ export default function KnowledgeTestPage() {
         fetch(withBusinessParam("/api/knowledge/entries")),
       ]);
 
-      const categories = categoriesRes.ok ? await categoriesRes.json() : [];
-      const entries = entriesRes.ok ? await entriesRes.json() : [];
+      const categories = categoriesRes.ok ? asList<unknown>(await categoriesRes.json()) : [];
+      const entries = entriesRes.ok ? asList<{ isActive: boolean; updatedAt: string }>(await entriesRes.json()) : [];
 
       const activeEntries = entries.filter((e: { isActive: boolean }) => e.isActive);
       const lastUpdated =

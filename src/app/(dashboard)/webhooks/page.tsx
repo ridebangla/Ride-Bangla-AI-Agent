@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   Webhook,
@@ -429,7 +430,7 @@ export default function WebhooksPage() {
     try {
       const res = await fetch("/api/webhooks");
       const data = await res.json();
-      setWebhooks(data);
+      setWebhooks(asList(data));
     } catch {
       // silently fail
     } finally {

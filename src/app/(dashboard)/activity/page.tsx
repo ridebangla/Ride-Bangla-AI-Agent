@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   ScrollText,
@@ -91,7 +92,14 @@ export default function ActivityPage() {
       const res = await fetch(`/api/activity?${params.toString()}`);
       if (res.ok) {
         const json = await res.json();
-        setData(json);
+        const pg = asPagination(json);
+        setData({
+          activities: asList(json, "activities"),
+          total: pg?.total ?? (json as { total?: number })?.total ?? 0,
+          page: pg?.page ?? 1,
+          limit: pg?.limit ?? 20,
+          totalPages: pg?.totalPages ?? (json as { totalPages?: number })?.totalPages ?? 1,
+        });
       }
     } catch (error) {
       console.error("Failed to fetch activities:", error);

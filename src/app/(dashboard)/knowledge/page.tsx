@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import VoiceDictateButton from "@/components/ui/voice-dictate-button";
 import { Header } from "@/components/layout/header";
 import { cn } from "@/lib/utils";
@@ -129,7 +130,7 @@ export default function KnowledgeBasePage() {
       const res = await fetch(withBusinessParam("/api/knowledge/categories"));
       if (res.ok) {
         const data = await res.json();
-        setCategories(data);
+        setCategories(asList(data));
         setLoadError("");
       } else {
         const j = await res.json().catch(() => ({}));
@@ -150,7 +151,7 @@ export default function KnowledgeBasePage() {
       );
       if (res.ok) {
         const data = await res.json();
-        setEntries(data);
+        setEntries(asList(data));
         setLoadError("");
       } else {
         const j = await res.json().catch(() => ({}));

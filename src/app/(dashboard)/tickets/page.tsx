@@ -1,5 +1,6 @@
 "use client";
 
+import { asList, asPagination } from "@/lib/api-list";
 import { Header } from "@/components/layout/header";
 import {
   Ticket,
@@ -143,7 +144,7 @@ export default function TicketsPage() {
       const res = await fetch(`/api/tickets?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setTickets(data);
+        setTickets(asList(data));
       }
     } catch (error) {
       console.error("Failed to fetch tickets:", error);
@@ -157,7 +158,7 @@ export default function TicketsPage() {
       const res = await fetch("/api/team/departments");
       if (res.ok) {
         const data = await res.json();
-        setDepartments(data);
+        setDepartments(asList(data));
       }
     } catch (error) {
       console.error("Failed to fetch departments:", error);
