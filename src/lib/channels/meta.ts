@@ -331,6 +331,7 @@ interface MetaMessagingEvent {
     mid?: string;
     text?: string;
     is_echo?: boolean;
+    app_id?: number | string;
     // STAGED Leg A video2: Meta voice clips arrive as audio attachments.
     // At HEAD this field was absent, so voice messages were dropped by
     // the `if (!text) continue` guard below. Only "audio" attachments
@@ -373,7 +374,38 @@ export async function handleMetaWebhook(
   for (const entry of payload.entry ?? []) {
     // --- Direct messages (Messenger / Instagram) ---
     for (const ev of entry.messaging ?? []) {
-      if (ev.message?.is_echo) continue; // our own sent messages
+      if (ev.message?.is_echo) {
+        // Echo of a message sent FROM the page. Ours (our app id) are ignored;
+        // one sent by a person from the Page inbox / phone app (another app id
+        // or none) means a human is talking to this customer: remember it so
+        // the AI stays quiet while they are active (engine guard).
+        const ourApp = process.env.META_APP_ID || "";
+        const echoApp = String((ev.message as { app_id?: unknown }).app_id ?? "");
+        const echoCustomer = ev.recipient?.id || "";
+        if (ourApp && echoCustomer && echoApp !== ourApp) {
+          try {
+            const conv = await prisma.conversation.findFirst({
+              where: {
+                status: { in: ["active", "escalated"] },
+                customerContact: echoCustomer,
+              },
+            });
+            if (conv) {
+              const prev =
+                conv.metadata && typeof conv.metadata === "object" && !Array.isArray(conv.metadata)
+                  ? (conv.metadata as Record<string, unknown>)
+                  : {};
+              await prisma.conversation.update({
+                where: { id: conv.id },
+                data: { metadata: { ...prev, humanReplyAt: new Date().toISOString() } },
+              });
+            }
+          } catch {
+            /* advisory only */
+          }
+        }
+        continue;
+      }
       const text = ev.message?.text?.trim();
       // STAGED Leg A video2: a voice clip has no text. At HEAD the next
       // line dropped it silently; now an audio attachment keeps the

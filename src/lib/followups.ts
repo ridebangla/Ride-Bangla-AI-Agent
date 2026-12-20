@@ -284,10 +284,14 @@ async function processBusinessFollowUps(): Promise<FollowUpResult> {
         })
         .catch(() => [])) ?? []) as Array<{ role: string; createdAt: unknown }>;
       let lastCustomerAtMs: number | null = null;
+      let lastActivityAtMs: number | null = null;
       for (const m of messages) {
+        const t = new Date(m.createdAt as string).getTime();
         if (m.role === "customer") {
-          const t = new Date(m.createdAt as string).getTime();
           if (Number.isFinite(t)) lastCustomerAtMs = t;
+        }
+        if ((m.role === "customer" || m.role === "assistant") && Number.isFinite(t)) {
+          lastActivityAtMs = t;
         }
       }
       const orders = ((await prisma.order
@@ -327,10 +331,10 @@ async function processBusinessFollowUps(): Promise<FollowUpResult> {
         ).getTime();
         if (
           (fuKind === "warm_followup" || fuKind === "hot_followup") &&
-          lastCustomerAtMs !== null &&
+          lastActivityAtMs !== null &&
           Number.isFinite(createdMs) &&
           createdMs > 0 &&
-          lastCustomerAtMs > createdMs + 2000
+          lastActivityAtMs > createdMs + 30_000
         ) {
           await prisma.followUp
             .update({ where: { id: fu.id }, data: { status: "cancelled" } })

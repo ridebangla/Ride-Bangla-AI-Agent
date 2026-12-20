@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, withBusinessId, runWithBusiness } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { scheduleHumanQuietNudge } from "@/lib/ai/price-reminder";
 import { requireAuth, isAuthenticated } from "@/lib/route-auth";
 import { emitNewMessage } from "@/lib/realtime";
 import { deliverOwnerReply } from "@/lib/channels/deliver";
@@ -109,10 +110,26 @@ export async function POST(
         }),
       });
 
+      // A human (owner / team) is now talking to this customer: record it so
+      // the AI stays silent while the human is active (engine guard), and
+      // queue ONE gentle AI nudge for when the customer later goes quiet.
+      let humanMeta: Record<string, unknown> | undefined;
+      if (isOwnerReply) {
+        const prev =
+          conversation.metadata &&
+          typeof conversation.metadata === "object" &&
+          !Array.isArray(conversation.metadata)
+            ? (conversation.metadata as Record<string, unknown>)
+            : {};
+        humanMeta = { ...prev, humanReplyAt: new Date().toISOString() };
+      }
       await prisma.conversation.update({
         where: { id },
-        data: { updatedAt: new Date() },
+        data: { updatedAt: new Date(), ...(humanMeta ? { metadata: humanMeta } : {}) },
       });
+      if (isOwnerReply) {
+        await scheduleHumanQuietNudge({ conversationId: id, replyText: content.trim() });
+      }
 
       emitNewMessage(id, { id: message.id, role: messageRole, content: content.trim() });
 

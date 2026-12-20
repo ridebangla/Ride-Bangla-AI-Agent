@@ -56,7 +56,7 @@ import { analyzeSentiment, detectIntent, estimateConfidence, requiresHumanApprov
 import { classifyIntent, getIntentGuidance, RETENTION_DOCTRINE, UNAVAILABLE_PRODUCT_RULE } from "./intent";
 import { getCatalogBrief, matchProductsInMessage, matchCategoryProducts, findAlternatives, looksLikeProductInquiry, retainLineFor, type CatalogProduct } from "../catalog";
 import { perceiveMedia, type MediaInput } from "./media";
-import { maybeSchedulePriceReminder } from "./price-reminder";
+import { maybeSchedulePriceReminder, humanRecentlyReplied } from "./price-reminder";
 import { logger } from "../logger";
 import {
   DEFAULT_WAIT_SECONDS,
@@ -1468,6 +1468,25 @@ export async function chat(
       `[brain] human takeover: stored customer message silently for conversation ${conversationId}` +
         (config.aiEnabled === false ? " (global kill-switch)" : "")
     );
+    return { response: "", products: [], silent: true };
+  }
+
+  // ---- Human is active: the AI does not talk over the owner / team ----
+  // When someone from the business replied to this customer recently
+  // (conversation.metadata.humanReplyAt, set by the dashboard reply route
+  // and by native Page-inbox echoes), the customer's message is stored in
+  // silence and the human continues. After the quiet window the AI answers
+  // normally again (and a single gentle nudge is sent if the customer
+  // stays silent — see price-reminder.ts).
+  if (!ephemeral && humanRecentlyReplied(conversation.metadata)) {
+    await prisma.message.create({
+      data: withBusinessId({ conversationId, role: "customer", content: userMessage }),
+    });
+    await prisma.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    });
+    logger.info(`[brain] human recently replied: AI stays silent for ${conversationId}`);
     return { response: "", products: [], silent: true };
   }
 
