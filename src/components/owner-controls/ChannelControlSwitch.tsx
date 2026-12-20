@@ -68,7 +68,7 @@ export function ChannelControlSwitch({
             ? "You took over this channel — click to hand back to AI"
             : "AI is replying on this channel — click to take over"
         }
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
+        className={`flex items-center gap-2 whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
           ownerHeld
             ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
             : "border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100"
@@ -79,8 +79,7 @@ export function ChannelControlSwitch({
       </button>
       {ownerHeld && (
         <span className="text-xs text-amber-800">
-          You took over {label}. The AI is silent on this channel — the
-          customer talks directly to you. Other channels are unaffected.
+          AI is off on {label} — you reply directly.
         </span>
       )}
       {globalAiOff && (

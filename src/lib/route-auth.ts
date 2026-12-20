@@ -6,6 +6,57 @@ import { hashApiKey } from "@/lib/api-keys";
 import { prisma, getUnscopedPrisma } from "@/lib/prisma";
 import { enterBusinessContext } from "@/lib/tenant";
 
+let defaultBusinessCache:
+  | { at: number; count: number; pickedId: string | null }
+  | null = null;
+
+/**
+ * Super Admin without ?business=: which business to work in. Company
+ * account (flag or company_identity list) first, else the oldest active
+ * business. Cached 60s so it is not paid on every dashboard API call.
+ */
+async function resolveSuperAdminDefaultBusiness(): Promise<{
+  count: number;
+  pickedId: string | null;
+}> {
+  if (defaultBusinessCache && Date.now() - defaultBusinessCache.at < 60_000) {
+    return defaultBusinessCache;
+  }
+  const businesses = (await getUnscopedPrisma().business.findMany({
+    where: { isActive: true },
+    select: { id: true, isInternalAccount: true, createdAt: true },
+    take: 200,
+  })) as unknown as Array<{
+    id: string;
+    isInternalAccount?: unknown;
+    createdAt?: unknown;
+  }>;
+  let identityIds: string[] = [];
+  if (businesses.length > 1) {
+    try {
+      identityIds = (await getCompanyIdentity()).aiBusinessIds;
+    } catch {
+      identityIds = [];
+    }
+  }
+  const internal = businesses.filter(
+    (x) => x.isInternalAccount === true || identityIds.includes(x.id)
+  );
+  const ts = (v: unknown): number => {
+    if (v instanceof Date) return v.getTime();
+    if (typeof v === "string" || typeof v === "number") {
+      const t = new Date(v).getTime();
+      return Number.isFinite(t) ? t : Number.MAX_SAFE_INTEGER;
+    }
+    return Number.MAX_SAFE_INTEGER;
+  };
+  const pool = internal.length > 0 ? internal : businesses;
+  const picked = [...pool].sort((x, y) => ts(x.createdAt) - ts(y.createdAt))[0];
+  const result = { count: businesses.length, pickedId: picked?.id ?? null };
+  defaultBusinessCache = { at: Date.now(), ...result };
+  return result;
+}
+
 interface AuthContext {
   userId: string;
   role: string;
@@ -169,43 +220,12 @@ export async function requireAuth(
     // orders, catalog, channels... all "Could not load"). The platform owner
     // works inside the company's own account by default; ?business= still
     // overrides it. If the company account is ambiguous, stay fail-closed.
-    const businesses = (await db.business.findMany({
-      where: { isActive: true },
-      select: { id: true, isInternalAccount: true, createdAt: true },
-      take: 200,
-    })) as unknown as Array<{
-      id: string;
-      isInternalAccount?: unknown;
-      createdAt?: unknown;
-    }>;
-    let identityIds: string[] = [];
-    if (businesses.length > 1) {
-      try {
-        identityIds = (await getCompanyIdentity()).aiBusinessIds;
-      } catch {
-        identityIds = [];
-      }
-    }
-    const internal = businesses.filter(
-      (x) => x.isInternalAccount === true || identityIds.includes(x.id)
-    );
-    const ts = (v: unknown): number => {
-      if (v instanceof Date) return v.getTime();
-      if (typeof v === "string" || typeof v === "number") {
-        const t = new Date(v).getTime();
-        return Number.isFinite(t) ? t : Number.MAX_SAFE_INTEGER;
-      }
-      return Number.MAX_SAFE_INTEGER;
-    };
-    // Several company accounts (or none flagged): the platform owner still
-    // needs a working dashboard, so use the oldest (company's own first)
-    // account; ?business=<slug> switches explicitly.
-    const pool = internal.length > 0 ? internal : businesses;
-    const picked = [...pool].sort((x, y) => ts(x.createdAt) - ts(y.createdAt))[0];
-    if (businesses.length === 1) {
-      effectiveBusinessId = businesses[0].id;
-    } else if (picked && !options?.allowUnscopedSuperAdmin) {
-      effectiveBusinessId = picked.id;
+    const { count, pickedId } = await resolveSuperAdminDefaultBusiness();
+    const businesses = { length: count };
+    if (count === 1) {
+      effectiveBusinessId = pickedId;
+    } else if (pickedId && !options?.allowUnscopedSuperAdmin) {
+      effectiveBusinessId = pickedId;
     } else if (businesses.length > 1) {
       // FIX (2026-10-31, profile): an ADMIN-scoped route (the caller's own
       // profile) must not fail for a Super Admin with several businesses.

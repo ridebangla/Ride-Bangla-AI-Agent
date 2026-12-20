@@ -27,6 +27,10 @@ import { LimitExhaustedPopup } from "@/components/billing/limit-exhausted-popup"
 // middleware runs on the edge runtime and cannot query Firestore (see the
 // C-07 comment there). Server components/layouts do the DB check instead.
 export const dynamic = "force-dynamic";
+// Cold starts + several Firestore reads could exceed the platform default
+// (10-15s) and return an empty 5xx ("This page couldn't load") on the FIRST
+// visit of a page; a retry worked because the function was then warm.
+export const maxDuration = 60;
 
 // The whole authenticated dashboard group is private tenant data — never
 // indexable. (The pages are client components and cannot export metadata;
