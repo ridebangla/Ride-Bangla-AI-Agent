@@ -14,10 +14,10 @@ import { getAdminDb } from "@/lib/admin-db";
 
 const CHALLENGE_TTL_MS = 120_000;
 const TOKEN_TTL_MS = 5 * 60_000;
-const MIN_DRAG_MS = 400;
+const MIN_DRAG_MS = 150; // a quick confident swipe is still human
 const MAX_DRAG_MS = 60_000;
-const TOLERANCE = 0.03; // fraction of the slide range
-const MIN_SAMPLES = 8;
+const TOLERANCE = 0.045; // fraction of the slide range
+const MIN_SAMPLES = 4; // touch screens coalesce pointer events
 const MAX_SAMPLES = 400;
 
 type ChallengePayload = { k: "c"; id: string; tx: number; seed: number; iat: number; exp: number };
@@ -103,11 +103,11 @@ export function trajectoryLooksHuman(samples: { x: number; t: number }[], finalX
     const dt = samples[i].t - samples[i - 1].t;
     if (dt > 0) speeds.push(Math.abs(samples[i].x - samples[i - 1].x) / dt);
   }
-  if (speeds.length < 4) return false;
+  if (speeds.length < 2) return false;
   const mean = speeds.reduce((a, b) => a + b, 0) / speeds.length;
   if (mean <= 0) return false;
   const variance = speeds.reduce((a, b) => a + (b - mean) ** 2, 0) / speeds.length;
-  return Math.sqrt(variance) / mean > 0.08;
+  return Math.sqrt(variance) / mean > 0.02;
 }
 
 export function issueChallenge() {

@@ -306,6 +306,27 @@ export async function middleware(request: NextRequest) {
     return addHeaders(preflight, requestId);
   }
 
+  // "I'm not a robot" puzzle endpoints get their OWN, roomier bucket.
+  // FIX (2026-12-20): they used to share the 5-requests/minute `auth`
+  // bucket with sign-in, and one login attempt already costs 3 calls
+  // (challenge + verify + sign-in) — so a second try (a missed drag, a new
+  // puzzle, a wrong password) hit 429 and showed "Could not load the check"
+  // / "Not quite, try again" even for a correct drag. Each challenge is
+  // still single-use and verify is still HMAC + Firestore-burn protected.
+  if (pathname.startsWith("/api/auth/human/")) {
+    const ip = getClientIp(request);
+    const rr = checkRateLimit(`human:${ip}`, { maxRequests: 60, windowMs: 60 * 1000 });
+    if (!rr.allowed) {
+      const response = NextResponse.json(
+        { error: { code: "RATE_LIMIT_EXCEEDED", message: "Too many attempts. Please wait a moment.", requestId } },
+        { status: 429 }
+      );
+      response.headers.set("Retry-After", String(Math.ceil((rr.resetAt - Date.now()) / 1000)));
+      return addHeaders(response, requestId);
+    }
+    return addHeaders(NextResponse.next(), requestId);
+  }
+
   // Rate limiting for auth endpoint
   if (pathname.startsWith("/api/auth")) {
     const ip = getClientIp(request);

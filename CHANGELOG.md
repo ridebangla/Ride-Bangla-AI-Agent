@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+- "I'm not a robot" puzzle: only the first attempt worked. `/api/auth/human/*` shared the 5-requests/minute `auth` rate-limit bucket with sign-in (one login = 3 calls), so any retry got 429 ("Could not load the check" / "Not quite"). The puzzle now has its own 60/min bucket in `middleware.ts`, and the human-drag heuristics were relaxed for fast swipes and touch screens (min drag 150ms, 4 samples, tolerance 4.5%). Still single-use, HMAC-signed, Firestore-burned.
 - Dashboard pages crashed ("This page hit a problem") as soon as the API started answering: list routes return the paginated envelope `{data, pagination}` but Conversations, Tickets, Admin (users/API keys), Automation, SLA, Canned responses, Webhooks, Knowledge (+test), Customers and Activity expected bare arrays / old shapes (`x.map is not a function`). New `src/lib/api-list.ts` (`asList`/`asPagination`) unwraps every shape tolerantly.
 - First visit of a dashboard page returned an empty 5xx ("This page couldn't load") that worked on retry: cold start + Firestore reads exceeded the default function time limit. Dashboard layout now sets `maxDuration = 60`; new `(dashboard)/error.tsx` boundary (auto-retry once, then a Try-again card); Super Admin default-business lookup cached 60s so it adds no per-request latency.
 - Inbox channel switch: shortened the AI-OFF banner ("AI is off on Website — you reply directly.") and stopped the OFF pill wrapping.
