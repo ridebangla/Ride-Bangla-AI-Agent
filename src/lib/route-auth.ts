@@ -163,13 +163,21 @@ export async function requireAuth(
     // Super Admin without an explicit ?business=: with exactly one active
     // business, work inside it automatically (first-run friendly). With
     // several, the caller must choose; with none, stay unscoped (fresh install).
-    const businesses = await db.business.findMany({
+    // FIX (2026-12-20): with several businesses the Super Admin dashboard
+    // used to 400 BUSINESS_REQUIRED on EVERY page (inbox, conversations,
+    // orders, catalog, channels... all "Could not load"). The platform owner
+    // works inside the company's own account by default; ?business= still
+    // overrides it. If the company account is ambiguous, stay fail-closed.
+    const businesses = (await db.business.findMany({
       where: { isActive: true },
-      select: { id: true },
-      take: 2,
-    });
+      select: { id: true, isInternalAccount: true },
+      take: 200,
+    })) as unknown as Array<{ id: string; isInternalAccount?: unknown }>;
+    const internal = businesses.filter((x) => x.isInternalAccount === true);
     if (businesses.length === 1) {
       effectiveBusinessId = businesses[0].id;
+    } else if (internal.length === 1) {
+      effectiveBusinessId = internal[0].id;
     } else if (businesses.length > 1) {
       // FIX (2026-10-31, profile): an ADMIN-scoped route (the caller's own
       // profile) must not fail for a Super Admin with several businesses.
