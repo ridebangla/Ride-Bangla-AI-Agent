@@ -317,6 +317,28 @@ async function processBusinessFollowUps(): Promise<FollowUpResult> {
         nowMs: Date.now(),
         templateConfigured: false,
       });
+      // The customer wrote again AFTER this sales reminder was scheduled:
+      // they are engaged (or already told us what they need) — the nudge is
+      // no longer needed. Cancel it for good instead of nagging.
+      {
+        const fuKind = (fu as { kind?: string }).kind ?? "";
+        const createdMs = new Date(
+          (fu as { createdAt?: string | Date }).createdAt ?? 0
+        ).getTime();
+        if (
+          (fuKind === "warm_followup" || fuKind === "hot_followup") &&
+          lastCustomerAtMs !== null &&
+          Number.isFinite(createdMs) &&
+          createdMs > 0 &&
+          lastCustomerAtMs > createdMs + 2000
+        ) {
+          await prisma.followUp
+            .update({ where: { id: fu.id }, data: { status: "cancelled" } })
+            .catch(() => undefined);
+          suppressed++;
+          continue;
+        }
+      }
       if (!gate.send) {
         suppressed++;
         logger.warn("[followups] delivery suppressed by Leg F gate", {

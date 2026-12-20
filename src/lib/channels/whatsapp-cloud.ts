@@ -116,6 +116,8 @@ interface CloudMessage {
   // with a media id. At HEAD this field was absent, so the loop below
   // dropped voice notes silently (`!body -> continue`).
   audio?: { id?: string; mime_type?: string };
+  // 2026-12-20: customer product photo / screenshot (optional caption).
+  image?: { id?: string; mime_type?: string; caption?: string };
 }
 
 interface CloudValue {
@@ -143,13 +145,14 @@ export async function handleWhatsAppCloudWebhook(
       const contacts = value.contacts ?? [];
       for (const msg of value.messages ?? []) {
         const from = msg.from || "";
-        const body = msg.text?.body?.trim() || "";
+        const imageId = msg.type === "image" && msg.image?.id ? msg.image.id : "";
+        const body = msg.text?.body?.trim() || msg.image?.caption?.trim() || "";
         // STAGED Leg A video2: a voice note has no text body. Text
         // still wins when a message carries both; otherwise the audio
         // branch below handles the clip. Anything else (image, video,
         // sticker, location) keeps the old behaviour: skipped.
         const cloudAudio = extractCloudAudioMessage(msg);
-        if (!from || (!body && !cloudAudio)) continue;
+        if (!from || (!body && !cloudAudio && !imageId)) continue;
         // Provider retries: answer each customer message exactly once.
         if (!(await claimInboundMessage(businessId, "whatsapp", msg.id))) continue;
 
@@ -195,7 +198,30 @@ export async function handleWhatsAppCloudWebhook(
           continue;
         }
 
-        const result = await processChannelMessage(conversation.id, businessId, body);
+        // Photo / screenshot: fetch from Graph and let the agent match it to
+        // the catalog (same chat() path, image as perceived media).
+        let imageMedia: { kind: "image"; mimeType: string; bytes: Buffer } | undefined;
+        if (imageId) {
+          const img = await downloadWhatsAppCloudImage(imageId);
+          if (img) imageMedia = { kind: "image", ...img };
+          else if (!body) {
+            if (conversation.aiEnabled !== false) {
+              await sendWhatsAppCloudMessage(
+                from,
+                "ছবিটি দেখতে পারছি না, দয়া করে প্রোডাক্টের নাম বা বিবরণ লিখে জানান। / I couldn't open the photo — please tell me the product name or what you need."
+              ).catch(() => false);
+            }
+            count++;
+            continue;
+          }
+        }
+
+        const result = await processChannelMessage(
+          conversation.id,
+          businessId,
+          body,
+          imageMedia ? { media: imageMedia } : undefined
+        );
         count++;
         if (!result.silent && result.response) {
           // Live activity: caption the real WhatsApp send while it runs.
@@ -260,6 +286,34 @@ async function downloadWhatsAppCloudAudio(
     };
   } catch (err) {
     logger.warn("[WhatsAppCloud] voice download failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+/** Download a customer photo by Graph media id. Null on any failure. */
+async function downloadWhatsAppCloudImage(
+  mediaId: string
+): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  const token = process.env.WHATSAPP_TOKEN;
+  if (!token) return null;
+  try {
+    const metaRes = await fetch(`${GRAPH}/${encodeURIComponent(mediaId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!metaRes.ok) return null;
+    const meta = (await metaRes.json()) as { url?: unknown };
+    const url = typeof meta.url === "string" ? meta.url : "";
+    if (!url) return null;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > 8 * 1024 * 1024) return null;
+    const raw = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    return { bytes: buf, mimeType: raw.startsWith("image/") ? raw : "image/jpeg" };
+  } catch (err) {
+    logger.warn("[WhatsAppCloud] image download failed", {
       error: err instanceof Error ? err.message : String(err),
     });
     return null;

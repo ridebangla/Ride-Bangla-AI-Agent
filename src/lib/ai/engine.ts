@@ -56,6 +56,7 @@ import { analyzeSentiment, detectIntent, estimateConfidence, requiresHumanApprov
 import { classifyIntent, getIntentGuidance, RETENTION_DOCTRINE, UNAVAILABLE_PRODUCT_RULE } from "./intent";
 import { getCatalogBrief, matchProductsInMessage, matchCategoryProducts, findAlternatives, looksLikeProductInquiry, retainLineFor, type CatalogProduct } from "../catalog";
 import { perceiveMedia, type MediaInput } from "./media";
+import { maybeSchedulePriceReminder } from "./price-reminder";
 import { logger } from "../logger";
 import {
   DEFAULT_WAIT_SECONDS,
@@ -1544,7 +1545,21 @@ export async function chat(
       // Live activity: the agent is genuinely looking at the media now.
       await reportActivity(conversationId, "perceiving_media");
       try {
-        const perception = await perceiveMedia(keys, config.model, opts.media);
+        // Match the photo against THIS business's catalog (names only) so the
+        // vision model says which product it is; the caption rides along.
+        // The catalog tools (search_catalog / recommend_alternative) then
+        // answer price and stock from catalog truth, never from the photo.
+        const mediaCatalogHint =
+          opts.media.kind === "image" || opts.media.kind === "video"
+            ? await getCatalogBrief().catch(() => "")
+            : "";
+        const perception = await perceiveMedia(
+          keys,
+          config.model,
+          opts.media,
+          mediaCatalogHint ? mediaCatalogHint.slice(0, 1500) : undefined,
+          userMessage || undefined
+        );
         effectiveMessage = `${perception.description}\n${userMessage}`.trim();
         logger.info(`[brain] perceived ${opts.media.kind} for conversation ${conversationId}`);
       } catch (err) {
@@ -2519,6 +2534,20 @@ export async function chat(
       behaviour,
       businessName: replyBusinessName,
       lang: behaviourLang,
+    });
+  }
+  // "Asked the price, then went quiet": one gentle reminder per conversation
+  // (delivered later by the follow-up processor, only if the customer stays
+  // silent and has not ordered). Tenant turns only; fail-soft.
+  if (!isPortal) {
+    await maybeSchedulePriceReminder({
+      conversationId,
+      customerMessage: userMessage || effectiveMessage,
+      customerName: conversation.customerName,
+      businessName: replyBusinessName,
+      lang: behaviourLang === "bn" ? "bn" : "en",
+      followUpsEnabled: behaviour.followUpsEnabled,
+      orderTaken: !!aiResult.orderTaken,
     });
   }
   let business: { websiteUrl?: string | null; websites?: Array<{ url?: string | null }> | null } | null = null;

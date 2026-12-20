@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Customer PHOTOS / screenshots on Messenger, Instagram and WhatsApp Cloud were silently dropped (only text and voice were handled). They are now downloaded and perceived; the vision step receives the business's catalog names so the agent says which product it is, then answers price/stock from the catalog (search_catalog / recommend_alternative → similar items when the product is not available). Photo fetch failure → honest "send the name" reply, never silence.
+- "Asked the price, then went quiet": after a turn with buying signals (price / product / delivery / quantity / payment, English, Banglish and Bangla script) ONE gentle reminder is scheduled per conversation (`warm_followup`, +3h, no price in the text). Delivery reuses the follow-up processor gates (24h window, takeover, already ordered, blocked, channel switches); the processor now also cancels it if the customer replied after it was scheduled. (`src/lib/ai/price-reminder.ts`)
+- Junk DMs: pure spam (non-link) and repeated abuse in a chat are stored for the owner and get no reply; the first rude message still gets the calm salesperson reply.
+
+### Fixed
+- Cron endpoints (`/api/followups/process`, `/api/websites/reindex-all`, booking reminders, takeover revert) only exported POST while Vercel Cron calls GET, so scheduled jobs answered 405 and never ran. A GET with `Authorization: Bearer $CRON_SECRET` now runs the job; `vercel.json` also schedules follow-up processing daily (Hobby limit — for timely reminders use Vercel Pro with `*/10 * * * *` or an external scheduler POSTing with the secret).
 ### Fixed
 - "I'm not a robot" puzzle: only the first attempt worked. `/api/auth/human/*` shared the 5-requests/minute `auth` rate-limit bucket with sign-in (one login = 3 calls), so any retry got 429 ("Could not load the check" / "Not quite"). The puzzle now has its own 60/min bucket in `middleware.ts`, and the human-drag heuristics were relaxed for fast swipes and touch screens (min drag 150ms, 4 samples, tolerance 4.5%). Still single-use, HMAC-signed, Firestore-burned.
 - Dashboard pages crashed ("This page hit a problem") as soon as the API started answering: list routes return the paginated envelope `{data, pagination}` but Conversations, Tickets, Admin (users/API keys), Automation, SLA, Canned responses, Webhooks, Knowledge (+test), Customers and Activity expected bare arrays / old shapes (`x.map is not a function`). New `src/lib/api-list.ts` (`asList`/`asPagination`) unwraps every shape tolerantly.

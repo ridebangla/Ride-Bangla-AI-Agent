@@ -381,7 +381,11 @@ export async function handleMetaWebhook(
       // wins when a message carries both (a captioned clip is answered
       // from its caption, exactly as before).
       const audioAttachment = extractMetaAudioAttachment(ev.message);
-      if (!text && !audioAttachment) continue;
+      // 2026-12-20: a customer who sends a product PHOTO / screenshot (no
+      // text) used to be dropped here. Image attachments now keep the
+      // event alive; the photo is perceived and answered from the catalog.
+      const imageAttachment = extractMetaImageAttachment(ev.message);
+      if (!text && !audioAttachment && !imageAttachment) continue;
       const psid = ev.sender?.id || "";
       const pageOrIgId = ev.recipient?.id || "";
       if (!psid || !pageOrIgId) continue;
@@ -445,13 +449,40 @@ export async function handleMetaWebhook(
         continue;
       }
 
+      // Photo / screenshot (optionally with a caption): download, then run
+      // the SAME chat() path with the image as perceived media, so the agent
+      // matches it against the catalog (search_catalog / recommend_alternative)
+      // and answers from catalog truth only — never from a price on the photo.
+      let imageMedia: { kind: "image"; mimeType: string; bytes: Buffer } | undefined;
+      if (imageAttachment) {
+        const img = await downloadMetaImage(pageOrIgId, imageAttachment.url ?? "");
+        if (img) imageMedia = { kind: "image", ...img };
+        else if (!text) {
+          // Could not fetch the picture: never drop silently.
+          if (conversation.aiEnabled !== false) {
+            await sendMetaMessage(
+              pageOrIgId,
+              psid,
+              "ছবিটি দেখতে পারছি না, দয়া করে প্রোডাক্টের নাম বা বিবরণ লিখে জানান। / I couldn't open the photo — please tell me the product name or what you need."
+            ).catch(() => undefined);
+          }
+          counts.messages++;
+          continue;
+        }
+      }
+
       // TS cannot prove it from the two guards above, but text is
       // defined here: textless non-audio events continued at the top,
       // and textless audio events continued through the voice branch.
       // This guard only fires if those guards ever change.
-      if (!text) continue;
+      if (!text && !imageMedia) continue;
 
-      const result = await processChannelMessage(conversation.id, businessId, text);
+      const result = await processChannelMessage(
+        conversation.id,
+        businessId,
+        text || "",
+        imageMedia ? { media: imageMedia } : undefined
+      );
       counts.messages++;
       if (!result.silent && result.response) {
         // Live activity: caption the real Meta send (Messenger /
@@ -489,6 +520,41 @@ export async function handleMetaWebhook(
     }
   }
   return counts;
+}
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+/** First image attachment of a Messenger / Instagram DM (photo, screenshot). */
+function extractMetaImageAttachment(
+  message: MetaMessagingEvent["message"]
+): { url?: string } | null {
+  const hit = (message?.attachments ?? []).find(
+    (a) => a?.type === "image" && typeof a?.payload?.url === "string"
+  );
+  return hit ? { url: hit.payload?.url } : null;
+}
+
+/** Download a customer image (page token first, public CDN url as fallback). */
+async function downloadMetaImage(
+  pageOrIgId: string,
+  url: string
+): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  if (!url) return null;
+  try {
+    const found = await getAccountForRecipient(pageOrIgId).catch(() => null);
+    let res = await fetch(url, found ? { headers: { Authorization: `Bearer ${found.token}` } } : undefined);
+    if (!res.ok && found) res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) return null;
+    const raw = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    return { bytes: buf, mimeType: raw.startsWith("image/") ? raw : "image/jpeg" };
+  } catch (err) {
+    logger.warn("[Meta] image download failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------

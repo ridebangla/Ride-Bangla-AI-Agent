@@ -27,6 +27,7 @@ import {
   SubscriptionInactiveError,
 } from "@/lib/subscription";
 import { logger } from "@/lib/logger";
+import { classifyComment } from "@/lib/social/comment-moderation";
 import { checkMessageLimitExceeded } from "@/lib/billing-usage";
 
 export interface InboundResult extends ChatResult {
@@ -108,6 +109,32 @@ export async function processChannelMessage(
     return { response: "", products: [], silent: true, blockedByMessageLimit: true };
   }
 
+  // Junk / abusive DMs: the first rude message still gets the agent's calm
+  // salesperson reply (see behaviour.ts); a customer who keeps abusing, or
+  // pure spam (promo/solicitation — a plain link is NOT spam in a DM, shoppers
+  // send product links), is stored for the owner and gets NO reply.
+  // Controlled by the same `commentModeration.enabled` switch (default on).
+  try {
+    const verdict = classifyComment(userMessage);
+    if (verdict.category === "spam" && verdict.matched !== "link") {
+      return await storeJunkSilently(conversationId, userMessage, verdict.category);
+    }
+    if (verdict.category === "abusive") {
+      const prior = (await prisma.message
+        .findMany({
+          where: { conversationId, role: "customer" },
+          orderBy: { createdAt: "desc" },
+          take: 3,
+        })
+        .catch(() => [])) as unknown as Array<{ content?: string }>;
+      if (prior.some((m) => classifyComment(m.content ?? "").category === "abusive")) {
+        return await storeJunkSilently(conversationId, userMessage, verdict.category);
+      }
+    }
+  } catch {
+    /* moderation is best-effort — never blocks a real customer */
+  }
+
   // `chat()` honors conversations.aiEnabled AND the global kill-switch.
   // The engine reports + clears live activity on its normal paths; this
   // finally guarantees no activity survives a thrown turn on any channel
@@ -118,4 +145,20 @@ export async function processChannelMessage(
   } finally {
     await clearActivity(conversationId);
   }
+}
+
+async function storeJunkSilently(
+  conversationId: string,
+  userMessage: string,
+  category: string
+): Promise<InboundResult> {
+  await prisma.message.create({
+    data: withBusinessId({ conversationId, role: "customer", content: userMessage }),
+  });
+  await prisma.conversation.update({
+    where: { id: conversationId },
+    data: { updatedAt: new Date() },
+  });
+  logger.info(`[inbound] ${category} message stored silently (no reply) for ${conversationId}`);
+  return { response: "", products: [], silent: true };
 }

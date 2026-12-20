@@ -101,6 +101,16 @@ async function processDeliveredReviewScan(): Promise<{
 }
 
 export async function GET(request: NextRequest) {
+  // Vercel Cron always calls with GET + `Authorization: Bearer $CRON_SECRET`.
+  // The route only had POST (the cron answered 405 and nothing was ever
+  // delivered), so a cron-authenticated GET now runs the same processor.
+  const cronSecret = process.env.CRON_SECRET;
+  if (
+    cronSecret &&
+    (request.headers.get("authorization") || "") === `Bearer ${cronSecret}`
+  ) {
+    return POST(request);
+  }
   const { requireAuth, isAuthenticated } = await import("@/lib/route-auth");
   const auth = await requireAuth(request, "conversations:read");
   if (!isAuthenticated(auth)) return auth;

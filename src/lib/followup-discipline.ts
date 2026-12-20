@@ -141,10 +141,12 @@ export function extractIntentSignals(
     for (const h of hits) matched.push(h);
   };
 
-  push(containsAny(t, ["price", "dam ", "daam", "koto taka", "taka", "৳", "$", "cost", "rate "]));
+  push(containsAny(t, ["price", "dam ", "daam", "koto taka", "taka", "৳", "$", "cost", "rate ", "দাম", "মূল্য", "কত টাকা", "প্রাইস", "রেট", "টাকা"]));
   const mentionsPrice = matched.length > 0;
 
   const deliveryHits = containsAny(t, [
+    "ডেলিভারি",
+    "কুরিয়ার",
     "delivery",
     "pathano",
     "courier",
@@ -185,6 +187,10 @@ export function extractIntentSignals(
     "order korchi",
     "order dibo",
     "order korte chai",
+    "অর্ডার করব",
+    "অর্ডার করতে চাই",
+    "নিব",
+    "কিনব",
     "nibo",
     "kinbo",
     "book korbo",

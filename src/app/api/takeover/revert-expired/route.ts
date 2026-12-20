@@ -172,3 +172,16 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+/**
+ * Vercel Cron calls with GET + `Authorization: Bearer $CRON_SECRET` (it
+ * cannot POST). Cron-authenticated GET runs the same job; anything else is
+ * refused (a GET never works without the secret).
+ */
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && (request.headers.get("authorization") || "") === `Bearer ${secret}`) {
+    return POST(request);
+  }
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
