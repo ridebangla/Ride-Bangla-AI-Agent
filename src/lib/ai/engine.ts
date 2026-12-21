@@ -56,7 +56,7 @@ import { analyzeSentiment, detectIntent, estimateConfidence, requiresHumanApprov
 import { classifyIntent, getIntentGuidance, RETENTION_DOCTRINE, UNAVAILABLE_PRODUCT_RULE } from "./intent";
 import { getCatalogBrief, matchProductsInMessage, matchCategoryProducts, findAlternatives, looksLikeProductInquiry, retainLineFor, type CatalogProduct } from "../catalog";
 import { perceiveMedia, type MediaInput } from "./media";
-import { maybeSchedulePriceReminder, humanRecentlyReplied } from "./price-reminder";
+import { maybeSchedulePriceReminder, humanActiveRemainingMs, HUMAN_ACTIVE_MS } from "./price-reminder";
 import { logger } from "../logger";
 import {
   DEFAULT_WAIT_SECONDS,
@@ -1472,22 +1472,38 @@ export async function chat(
   }
 
   // ---- Human is active: the AI does not talk over the owner / team ----
-  // When someone from the business replied to this customer recently
-  // (conversation.metadata.humanReplyAt, set by the dashboard reply route
-  // and by native Page-inbox echoes), the customer's message is stored in
-  // silence and the human continues. After the quiet window the AI answers
-  // normally again (and a single gentle nudge is sent if the customer
-  // stays silent — see price-reminder.ts).
-  if (!ephemeral && humanRecentlyReplied(conversation.metadata)) {
-    await prisma.message.create({
-      data: withBusinessId({ conversationId, role: "customer", content: userMessage }),
-    });
-    await prisma.conversation.update({
-      where: { id: conversationId },
-      data: { updatedAt: new Date() },
-    });
-    logger.info(`[brain] human recently replied: AI stays silent for ${conversationId}`);
-    return { response: "", products: [], silent: true };
+  // conversation.metadata.humanReplyAt is stamped when the owner / a team
+  // member replies (dashboard reply route; Page-inbox / phone echoes on
+  // Messenger & Instagram). If that reply is only seconds old the human is
+  // mid-conversation: wait out the rest of the (short) window, then re-read
+  // the thread. A newer human reply => stay silent (store the customer's
+  // message only). No new human reply => the AI answers. A message that
+  // arrives after the window is answered immediately.
+  if (!ephemeral) {
+    const waitMs = humanActiveRemainingMs(conversation.metadata);
+    if (waitMs > 0) {
+      const stampBefore = String(
+        (conversation.metadata as { humanReplyAt?: unknown } | null)?.humanReplyAt ?? ""
+      );
+      await new Promise((r) => setTimeout(r, Math.min(waitMs + 500, HUMAN_ACTIVE_MS + 500)));
+      const fresh = await prisma.conversation
+        .findUnique({ where: { id: conversationId } })
+        .catch(() => null);
+      const stampAfter = String(
+        (fresh?.metadata as { humanReplyAt?: unknown } | null | undefined)?.humanReplyAt ?? ""
+      );
+      if (fresh && (stampAfter !== stampBefore || fresh.aiEnabled === false)) {
+        await prisma.message.create({
+          data: withBusinessId({ conversationId, role: "customer", content: userMessage }),
+        });
+        await prisma.conversation.update({
+          where: { id: conversationId },
+          data: { updatedAt: new Date() },
+        });
+        logger.info(`[brain] human still active: AI stays silent for ${conversationId}`);
+        return { response: "", products: [], silent: true };
+      }
+    }
   }
 
   // ---- Leg J: PER-CHANNEL / PER-PAGE AI toggles ----

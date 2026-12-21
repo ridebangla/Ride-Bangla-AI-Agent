@@ -553,7 +553,7 @@ export default function InboxPage() {
       if (document.visibilityState === "visible") {
         fetchTab(tab, searchQuery).catch(() => undefined);
       }
-    }, 6000);
+    }, 10000);
     return () => clearInterval(t);
   }, [tab, searchQuery, fetchTab]);
 

@@ -330,7 +330,20 @@ export async function middleware(request: NextRequest) {
   // Rate limiting for auth endpoint
   if (pathname.startsWith("/api/auth")) {
     const ip = getClientIp(request);
-    const rateResult = checkRateLimit(`auth:${ip}`, RATE_LIMITS.auth);
+    // FIX (2026-12-21, "I have to log in again and again on one device"):
+    // session upkeep calls — the status GET (/api/auth, hit by every page /
+    // SessionKeeper / focus) and the silent restore bounce — shared the tiny
+    // 5-per-minute sign-in bucket. Navigating a few pages tripped a 429, the
+    // restore answered with a JSON error instead of restoring, and the user
+    // landed on the login screen. Upkeep now has its own roomy bucket; the
+    // sign-in POST keeps the strict one (brute force is ALSO stopped by the
+    // per-account DB lockout: 5 failures -> 15 min).
+    const isSessionUpkeep =
+      request.method === "GET" &&
+      (pathname === "/api/auth" || pathname.startsWith("/api/auth/restore"));
+    const rateResult = isSessionUpkeep
+      ? checkRateLimit(`session:${ip}`, { maxRequests: 240, windowMs: 60 * 1000 })
+      : checkRateLimit(`auth:${ip}`, RATE_LIMITS.auth);
 
     if (!rateResult.allowed) {
       const response = NextResponse.json(

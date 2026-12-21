@@ -127,6 +127,8 @@ export async function GET(request: NextRequest) {
               prisma.conversation.findMany({
                 where: channelWhere,
                 orderBy: { updatedAt: "desc" },
+                // Only the top skip+take of each channel can reach the page.
+                take: skip + take,
                 select: listSelect,
               }),
               prisma.conversation.count({ where: channelWhere }),
@@ -162,6 +164,12 @@ export async function GET(request: NextRequest) {
                   prisma.message.findMany({
                     where: { conversationId: id },
                     orderBy: { createdAt: "desc" },
+                    // PERF (2026-12-21): this used to load EVERY message of
+                    // EVERY listed conversation (hundreds of reads, multi-
+                    // second inbox). The list only needs the latest message,
+                    // the unread streak and the oldest unanswered customer
+                    // message — the newest 40 cover all three.
+                    take: 40,
                     select: {
                       conversationId: true,
                       role: true,

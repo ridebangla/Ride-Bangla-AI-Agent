@@ -199,6 +199,15 @@ export async function GET(request: NextRequest) {
     logger.warn(
       `[Auth] Session restore failed: ${err instanceof Error ? err.message : "unknown"}`
     );
+    // A thrown error proves nothing about the session (a cold-start / DB
+    // hiccup is the usual cause) — retry ONCE with the cookies untouched
+    // before ever sending the user to the login screen.
+    if (request.nextUrl.searchParams.get("r") !== "1") {
+      const retry = new URL("/api/auth/restore", request.url);
+      retry.searchParams.set("next", next);
+      retry.searchParams.set("r", "1");
+      return noStore(NextResponse.redirect(retry));
+    }
     return toLogin();
   }
 }

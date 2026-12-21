@@ -91,18 +91,35 @@ export async function maybeSchedulePriceReminder(args: {
   }
 }
 
-/** How long the AI stays silent after a human (owner/team) reply. */
-export const HUMAN_ACTIVE_MS = 3 * 60 * 60 * 1000;
+/**
+ * "Human is mid-conversation" window. The AI never talks over a person who
+ * is actively answering: while the human's last reply is younger than this,
+ * a new customer message is held and the AI waits for the remainder of the
+ * window; if the human has not written again by then, the AI answers. A
+ * customer message that arrives AFTER the window is answered at once.
+ * Kept short on purpose (the owner/team are not sitting for hours) and so a
+ * serverless turn can safely wait it out.
+ */
+export const HUMAN_ACTIVE_MS = 25 * 1000;
 
-/** True while a human replied to this conversation recently. */
-export function humanRecentlyReplied(
+/** The AI's own check-in after the human went quiet (needs the scheduler). */
+export const HUMAN_NUDGE_DELAY_MS = 15 * 60 * 1000;
+
+/** Milliseconds of the human-active window still left (0 = none). */
+export function humanActiveRemainingMs(
   metadata: unknown,
   nowMs: number = Date.now()
-): boolean {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+): number {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return 0;
   const raw = (metadata as { humanReplyAt?: unknown }).humanReplyAt;
   const t = typeof raw === "string" || typeof raw === "number" ? new Date(raw).getTime() : NaN;
-  return Number.isFinite(t) && nowMs - t < HUMAN_ACTIVE_MS && nowMs >= t - 60_000;
+  if (!Number.isFinite(t) || nowMs < t - 60_000) return 0;
+  return Math.max(0, HUMAN_ACTIVE_MS - (nowMs - t));
+}
+
+/** Back-compat helper. */
+export function humanRecentlyReplied(metadata: unknown, nowMs: number = Date.now()): boolean {
+  return humanActiveRemainingMs(metadata, nowMs) > 0;
 }
 
 export function humanQuietNudgeText(lang: "bn" | "en"): string {
@@ -141,7 +158,7 @@ export async function scheduleHumanQuietNudge(args: {
       data: withBusinessId({
         conversationId: args.conversationId,
         message: humanQuietNudgeText(/[\u0980-\u09FF]/.test(args.replyText) ? "bn" : "en"),
-        dueAt: new Date(Date.now() + HUMAN_ACTIVE_MS),
+        dueAt: new Date(Date.now() + HUMAN_NUDGE_DELAY_MS),
         status: "pending",
         kind: plan.schedule[0].kind,
       }),
