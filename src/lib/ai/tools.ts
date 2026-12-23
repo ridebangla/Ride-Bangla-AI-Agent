@@ -1201,7 +1201,8 @@ async function takeOrder(
     message:
       `Order recorded (${serviceType}). The team has been notified and will ` +
       `confirm shortly.` +
-      (orderReference ? ` Order reference: ${orderReference}.` : ""),
+      (orderReference ? ` Order reference: ${orderReference}.` : "") +
+      ` Reply with a short, tidy order receipt: order reference, items and quantity, delivery charge and total ONLY if known from the catalog/knowledge base, name, phone, address, status "received — the team will confirm shortly" (never "confirmed" or "paid"), then a warm thank-you.`,
   });
 }
 

@@ -62,6 +62,21 @@ export async function draftCommentReply(
 ): Promise<string> {
   const { client, settings } = await getOpenAI();
   const knowledge = await getKnowledgeContext();
+  // Catalog truth for this comment: a product the comment names (or whose
+  // code it quotes) gives the exact catalog price. Fail-soft.
+  let catalogFacts = "";
+  try {
+    const { matchProductsInMessage } = await import("@/lib/catalog");
+    const found = await matchProductsInMessage(commentText, 2);
+    catalogFacts = found
+      .map(
+        (p) =>
+          `- ${p.name}${p.price != null ? ` — price ৳${p.price}` : ""}`
+      )
+      .join("\n");
+  } catch {
+    catalogFacts = "";
+  }
   const system = [
     `You are the social media assistant for "${settings.businessName}".`,
     settings.businessDesc ? `Business: ${settings.businessDesc}` : "",
@@ -69,6 +84,10 @@ export async function draftCommentReply(
     `on ${platform}. Reply in the SAME language the customer used (Bengali`,
     "or English). Keep it under 60 words. No markdown, no hashtags.",
     "Act like a friendly human salesperson: answer the actual question using only the business facts below; if a price, stock or delivery detail is not in them, never guess — invite the customer to send a message in the inbox so the team can confirm. For an interested customer, invite them to message us to place the order. Never argue, never insult, never repeat abusive words; stay calm and kind.",
+    "SCRIPT RULE: if the comment is written in Bangla letters, reply in Bangla letters; if it is in English letters (English or Banglish like \"dam koto?\"), reply in English letters (Banglish is fine). Address the commenter by their first name only if given. If the comment asks the price and the catalog facts below contain the product, state that exact price in the form \"দাম: ৳<amount>\" (or \"Price: ৳<amount>\") and invite them to message the page to order. If no matching product is listed below, do NOT guess a price — ask them to check the inbox / tell the product code.",
+    catalogFacts
+      ? `\nCatalog products matching this comment (exact prices):\n${catalogFacts}`
+      : "",
     knowledge
       ? `\nBusiness facts you may use (do not invent others):\n${knowledge}`
       : "",

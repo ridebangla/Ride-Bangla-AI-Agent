@@ -320,6 +320,93 @@ export async function sendMetaMessage(
   }
 }
 
+export interface MetaProductCardInput {
+  id: string;
+  name: string;
+  price: number | null;
+  currency?: string;
+  imageUrl?: string;
+  description?: string;
+}
+
+/**
+ * Send a Messenger/Instagram product carousel (generic template): photo,
+ * name, price, and two buttons — "এটি নিতে চাই" (order) and "বিস্তারিত"
+ * (details). Button taps come back as postbacks and are routed through the
+ * normal chat path (see handleMetaWebhook). Prices come from the catalog
+ * only. Fail-soft: returns false on any failure so the text reply (already
+ * sent) still stands.
+ */
+export async function sendMetaProductCards(
+  recipientPageOrIgId: string,
+  recipientPsid: string,
+  products: MetaProductCardInput[]
+): Promise<boolean> {
+  const list = products.slice(0, 10);
+  if (list.length === 0) return false;
+  const found = await getAccountForRecipient(recipientPageOrIgId);
+  if (!found) return false;
+  const elements = list.map((p) => {
+    const price =
+      p.price != null ? `দাম: ৳${p.price.toLocaleString("en-US")}` : "";
+    const name = p.name.slice(0, 60);
+    const el: Record<string, unknown> = {
+      title: p.name.slice(0, 80),
+      subtitle: [price, (p.description || "").replace(/\s+/g, " ")]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 80),
+      buttons: [
+        {
+          type: "postback",
+          title: "এটি নিতে চাই",
+          payload: `RB_ORDER|${p.id}|${name}`.slice(0, 1000),
+        },
+        {
+          type: "postback",
+          title: "বিস্তারিত",
+          payload: `RB_INFO|${p.id}|${name}`.slice(0, 1000),
+        },
+      ],
+    };
+    if (p.imageUrl && /^https:\/\//i.test(p.imageUrl)) el.image_url = p.imageUrl;
+    return el;
+  });
+  try {
+    const res = await fetch(
+      `${GRAPH}/${encodeURIComponent(recipientPageOrIgId)}/messages`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient: { id: recipientPsid },
+          messaging_type: "RESPONSE",
+          message: {
+            attachment: {
+              type: "template",
+              payload: { template_type: "generic", elements },
+            },
+          },
+          access_token: found.token,
+        }),
+      }
+    );
+    if (!res.ok) {
+      logger.warn("[Meta] product cards failed", {
+        status: res.status,
+        body: (await res.text()).slice(0, 300),
+      });
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.error("[Meta] product cards threw", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Webhook event handling
 // ---------------------------------------------------------------------------
@@ -327,6 +414,7 @@ export async function sendMetaMessage(
 interface MetaMessagingEvent {
   sender?: { id?: string };
   recipient?: { id?: string };
+  postback?: { mid?: string; title?: string; payload?: string };
   message?: {
     mid?: string;
     text?: string;
@@ -406,7 +494,18 @@ export async function handleMetaWebhook(
         }
         continue;
       }
-      const text = ev.message?.text?.trim();
+      // Product-card button taps (postbacks) become a normal customer
+      // sentence so the same brain, tools and order flow handle them.
+      let postbackText = "";
+      const pb = ev.postback?.payload || "";
+      if (pb.startsWith("RB_ORDER|") || pb.startsWith("RB_INFO|")) {
+        const [kind, , pname] = pb.split("|");
+        postbackText =
+          kind === "RB_ORDER"
+            ? `আমি এটি নিতে চাই: ${pname}`
+            : `এই প্রোডাক্টের বিস্তারিত জানান: ${pname}`;
+      }
+      const text = (ev.message?.text ?? postbackText).trim();
       // STAGED Leg A video2: a voice clip has no text. At HEAD the next
       // line dropped it silently; now an audio attachment keeps the
       // event alive and the voice branch below handles it. Text still
@@ -422,7 +521,7 @@ export async function handleMetaWebhook(
       const pageOrIgId = ev.recipient?.id || "";
       if (!psid || !pageOrIgId) continue;
       // Provider retries: answer each customer message exactly once.
-      if (!(await claimInboundMessage(businessId, "meta", ev.message?.mid))) continue;
+      if (!(await claimInboundMessage(businessId, "meta", ev.message?.mid ?? ev.postback?.mid))) continue;
 
       // Distinguish Instagram DMs from Messenger: the recipient id matches
       // a connected instagram account's accountRef.
@@ -525,6 +624,9 @@ export async function handleMetaWebhook(
         });
         try {
           await sendMetaMessage(pageOrIgId, psid, result.response);
+          if (result.products?.length) {
+            await sendMetaProductCards(pageOrIgId, psid, result.products);
+          }
         } finally {
           await clearActivity(conversation.id);
         }

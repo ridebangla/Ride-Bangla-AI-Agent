@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added (video tips)
+- Messenger/Instagram product carousel (photo, name, price, buttons "এটি নিতে চাই" / "বিস্তারিত") with postback handling.
+- Selling-flow prompt: one-field-at-a-time order details, price firmness, size advice from the business's own chart, payment-claim and parcel-status honesty, reply in the customer's script.
+- Comment replies use catalog prices and the commenter's script.
+- Order receipt guidance after take_order (status stays pending until the team confirms).
+
 ### Fixed
 - Repeated sign-in on one device: session upkeep (`GET /api/auth` status, silent `/api/auth/restore`) shared the 5-requests/minute sign-in rate bucket, so a few page loads produced 429s and the restore failed into the login screen. Upkeep now has its own 240/min bucket, the sign-in bucket is 20/min (per-account DB lockout unchanged), and a restore that throws (cold start / DB hiccup) retries once with cookies intact before ever showing login.
 - Inbox slow to open: the list loaded EVERY message of EVERY listed conversation and the per-channel lists were unbounded. Now newest 40 messages per row and top skip+take per channel; list polling 6s -> 10s.
